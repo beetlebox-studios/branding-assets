@@ -28,6 +28,8 @@ for name, p in poses.items():
     ob["flap_left_pivot"].rotation_euler = (0, -D(p.get("f", 0)), 0)
     ob["flap_right_pivot"].rotation_euler = (0, D(p.get("f", 0)), 0)
     ob["beetle"].rotation_euler = (D(p.get("pitch", 0)), 0, D(p.get("yaw", 0)))
+    for n in ("flap_left_lines", "flap_right_lines"):
+        ob[n].hide_render = p.get("f", 0) > 4
     scene.render.filepath = os.path.join(out_dir, name + ".png")
     bpy.ops.render.render(write_still=True)
     print("rendered", name)

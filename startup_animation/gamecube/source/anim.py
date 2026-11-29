@@ -3,17 +3,22 @@ import os
 import sys
 
 import bpy
-from PIL import Image, ImageDraw
+from PIL import Image
 
 import lib
 
 blend, out_gif = sys.argv[1], sys.argv[2]
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORDMARK = (
+    sys.argv[5]
+    if len(sys.argv) > 5
+    else os.path.join(HERE, "..", "..", "..", "logo", "bbtextpng.png")
+)
 res = int(sys.argv[3]) if len(sys.argv) > 3 else 480
 samples = int(sys.argv[4]) if len(sys.argv) > 4 else 24
 FPS = 25
 CROP = (130, 90, 830, 790)
-SQUASH_AT, POP_AT, LIVE, FLOOD, END = 3, 6, 22, 7, 8
-GREEN = (0xA2, 0xEB, 0x44)
+SQUASH_AT, POP_AT, LIVE, BEAT, TITLE, END = 3, 6, 22, 2, 18, 20
 
 bpy.ops.wm.open_mainfile(filepath=blend)
 scene = bpy.context.scene
@@ -52,6 +57,8 @@ def render(i):
     ob["flap_left_pivot"].rotation_euler = (0, -D(f), 0)
     ob["flap_right_pivot"].rotation_euler = (0, D(f), 0)
     ob["beetle"].rotation_euler = (D(pitch), 0, D(yaw))
+    for n in ("flap_left_lines", "flap_right_lines"):
+        ob[n].hide_render = f > 4
     path = os.path.join(tmp, f"{i:03d}.png")
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
@@ -60,16 +67,31 @@ def render(i):
 
 live = LIVE
 frames = [render(i) for i in range(live)]
-last = frames[-1]
-cx, cy = res * 0.46, res * 0.55
-reach = math.hypot(res, res)
-for j in range(FLOOD):
-    r = reach * ease((j + 1) / FLOOD)
-    img = last.copy()
-    ImageDraw.Draw(img).ellipse((cx - r, cy - r, cx + r, cy + r), fill=GREEN)
-    frames.append(img)
-frames += [Image.new("RGB", (res, res), GREEN)] * END
-pal = frames[live - 1].quantize(colors=32, method=Image.Quantize.MEDIANCUT)
+word = Image.open(WORDMARK).convert("RGBA")
+tw = int(res * 0.78)
+word = word.resize((tw, int(tw * word.height / word.width)), Image.LANCZOS)
+
+
+def title(k):
+    t = k / FPS
+    s = 1 - math.exp(-9 * t) * math.cos(15 * t)
+    st = 0.12 * math.exp(-0.45 * k) * math.cos(k * 1.1)
+    ang = 5.0 * math.sin(k * 1.7) * math.exp(-0.3 * k)
+    w = max(1, int(word.width * s * (1 - st * 0.5)))
+    h = max(1, int(word.height * s * (1 + st)))
+    img = word.resize((w, h), Image.LANCZOS).rotate(ang, resample=Image.BICUBIC, expand=True)
+    bg = Image.new("RGB", (res, res), (0, 0, 0))
+    bg.paste(img, ((res - img.width) // 2, (res - img.height) // 2), img)
+    return bg
+
+
+frames += [Image.new("RGB", (res, res), (0, 0, 0))] * BEAT
+frames += [title(k) for k in range(TITLE)]
+frames += [title(TITLE)] * END
+sheet = Image.new("RGB", (res * 2, res))
+sheet.paste(frames[live - 1], (0, 0))
+sheet.paste(frames[-1], (res, 0))
+pal = sheet.quantize(colors=48, method=Image.Quantize.MEDIANCUT)
 out = [fr.quantize(palette=pal, dither=Image.Dither.NONE) for fr in frames]
 out[0].save(
     out_gif, save_all=True, append_images=out[1:], duration=int(1000 / FPS), loop=0, disposal=1
