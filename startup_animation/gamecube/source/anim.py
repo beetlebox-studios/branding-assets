@@ -18,7 +18,10 @@ res = int(sys.argv[3]) if len(sys.argv) > 3 else 480
 samples = int(sys.argv[4]) if len(sys.argv) > 4 else 24
 FPS = 25
 CROP = (130, 90, 830, 790)
-SQUASH_AT, POP_AT, LIVE, BEAT, TITLE, END = 3, 6, 22, 2, 18, 20
+SQUASH_AT, POP_AT, LIVE, TITLE, END = 3, 6, 22, 18, 22
+GREEN = (0xA2, 0xEB, 0x44)
+HEIGHT = int(res * 1.18)
+MODEL = int(res * 0.92)
 
 bpy.ops.wm.open_mainfile(filepath=blend)
 scene = bpy.context.scene
@@ -62,14 +65,20 @@ def render(i):
     path = os.path.join(tmp, f"{i:03d}.png")
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
-    return Image.open(path).convert("RGB").crop(CROP).resize((res, res), Image.LANCZOS)
+    shot = Image.open(path).convert("RGB").crop(CROP).resize((MODEL, MODEL), Image.LANCZOS)
+    canvas = Image.new("RGB", (res, HEIGHT), (0, 0, 0))
+    canvas.paste(shot, ((res - MODEL) // 2, 0))
+    return canvas
 
 
 live = LIVE
 frames = [render(i) for i in range(live)]
-word = Image.open(WORDMARK).convert("RGBA")
-tw = int(res * 0.78)
+mask = Image.open(WORDMARK).convert("RGBA").split()[3]
+word = Image.new("RGBA", mask.size, GREEN + (255,))
+word.putalpha(mask)
+tw = int(res * 0.7)
 word = word.resize((tw, int(tw * word.height / word.width)), Image.LANCZOS)
+slot_y = MODEL + (HEIGHT - MODEL) // 2
 
 
 def title(k):
@@ -80,15 +89,14 @@ def title(k):
     w = max(1, int(word.width * s * (1 - st * 0.5)))
     h = max(1, int(word.height * s * (1 + st)))
     img = word.resize((w, h), Image.LANCZOS).rotate(ang, resample=Image.BICUBIC, expand=True)
-    bg = Image.new("RGB", (res, res), (0, 0, 0))
-    bg.paste(img, ((res - img.width) // 2, (res - img.height) // 2), img)
+    bg = frames[live - 1].copy()
+    bg.paste(img, ((res - img.width) // 2, slot_y - img.height // 2), img)
     return bg
 
 
-frames += [Image.new("RGB", (res, res), (0, 0, 0))] * BEAT
 frames += [title(k) for k in range(TITLE)]
 frames += [title(TITLE)] * END
-sheet = Image.new("RGB", (res * 2, res))
+sheet = Image.new("RGB", (res * 2, HEIGHT))
 sheet.paste(frames[live - 1], (0, 0))
 sheet.paste(frames[-1], (res, 0))
 pal = sheet.quantize(colors=48, method=Image.Quantize.MEDIANCUT)
