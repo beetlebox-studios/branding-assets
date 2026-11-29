@@ -24,7 +24,6 @@ RR = RAD + 0.15
 R_BODY = 1.0
 SEAM_END = RAD + 2 * RAD
 OUTLINE = 6.0
-SPLAY_KNEE, SPLAY_FOOT = 50.0, 25.0
 STEM = 190.0
 EYE_R = 12.0
 SHADOW_DY = 22.0
@@ -67,14 +66,6 @@ def lift(uv, plane):
     if plane == "top":
         x, z = np.linalg.solve(R[:2, [0, 2]], uv)
         return np.array([x, 0.0, z])
-
-
-def rel_right(dq):
-    y, z = np.linalg.solve(R[:2, [1, 2]], np.asarray(dq, float))
-    return np.array([0.0, y, z])
-
-
-Wc = None
 
 
 def mirror(p):
@@ -298,23 +289,22 @@ rails = {
 }
 
 
-def leg_from(path2, hip3):
-    q = np.asarray(path2, float)
-    a = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
-    k = int(np.argmin(np.abs(a - 0.62 * a[-1])))
-    s = np.interp(a, [0, a[k], a[-1]], [0, SPLAY_KNEE, SPLAY_FOOT])
-    return np.array([hip3 + rel_right(q[i] - q[0]) - s[i] * VIEW for i in range(len(q))])
+LEG_OUT, LEG_DROP = 58.0, 95.0
+KNEE_OUT, KNEE_DROP = 36.0, 48.0
+STRIDE_KNEE, STRIDE_FOOT = 22.0, 50.0
 
 
-p4 = parse_path(d[4])
-legF2 = pts_of(p4, [0, 1, 2])[::-1]
-legM2 = pts_of(parse_path(d[6]))[::-1]
-legB2 = pts_of(parse_path(d[5]))[::-1]
-sm = (legM2[0][0] - 515.178) / (702.178 - 515.178)
+def leg3(hip, side):
+    knee = hip + np.array([KNEE_OUT, KNEE_DROP, side * STRIDE_KNEE])
+    foot = hip + np.array([LEG_OUT, LEG_DROP, side * STRIDE_FOOT])
+    return np.array([hip, knee, foot])
+
+
+sm = 0.5
 legsR = {
-    "leg_right_front": leg_from(legF2, BR3),
-    "leg_right_middle": leg_from(legM2, BR3 + (BRb3 - BR3) * sm),
-    "leg_right_back": leg_from(legB2, BRb3),
+    "leg_right_front": leg3(BR3, -1),
+    "leg_right_middle": leg3(BR3 + (BRb3 - BR3) * sm, 0),
+    "leg_right_back": leg3(BRb3, 1),
 }
 Wc = BR3[0] + BL3[0]
 dl = BL3 - mirror(BR3)

@@ -4,52 +4,175 @@ import sys
 
 import bpy
 import numpy as np
-from PIL import Image
+from mathutils import Euler, Matrix, Vector
+from PIL import Image, ImageChops, ImageDraw
 from scipy import ndimage
+from skimage import measure
 
 import lib
 
 blend, out_gif = sys.argv[1], sys.argv[2]
+res = int(sys.argv[3]) if len(sys.argv) > 3 else 480
+samples = int(sys.argv[4]) if len(sys.argv) > 4 else 24
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORDMARK = (
     sys.argv[5]
     if len(sys.argv) > 5
     else os.path.join(HERE, "..", "..", "..", "logo", "bbtextpng.png")
 )
-res = int(sys.argv[3]) if len(sys.argv) > 3 else 480
-samples = int(sys.argv[4]) if len(sys.argv) > 4 else 24
+ROUGH = os.environ.get("ROUGHEN", "1") == "1"
+GROUND = os.environ.get("GROUND", "1") == "1"
+
 FPS = 25
-CROP = (130, 90, 830, 790)
-SQUASH_AT, POP_AT, LIVE, TITLE, END = 3, 6, 22, 18, 22
-GREEN = (0xA2, 0xEB, 0x44)
-BEETLE_STROKE = 20.0
-DELAY_MS = 300
 FRAME_MS = int(1000 / FPS)
-IDLE_MS = DELAY_MS - FRAME_MS * (POP_AT - SQUASH_AT)
+CROP = (130, 90, 830, 790)
 HEIGHT = int(res * 1.18)
 MODEL = int(res * 0.92)
+GREEN = (0xA2, 0xEB, 0x44)
+BEETLE_STROKE = 20.0
+STATES = 3
+WALK, GAIT, DECEL, SCREEN_PX = 40, 6.0, 6.0, 720.0
+LIFT, BOB, FOOT_R = 0.16, 0.03, 0.10
+SQUASH_AT, POP_AT, OPEN = 0, 3, 19
+DELAY_MS = 300
+IDLE_MS = DELAY_MS - FRAME_MS * (POP_AT - SQUASH_AT)
+LETTER_FRAMES, LETTER_STEP, HOLD, FINAL_MS = 5, 2, 8, 1200
+STEP_LIFE = 16.0
+GROUND_FILL, GRID_COL, SHADOW_COL = (0x1E, 0x33, 0x12), (0x45, 0x78, 0x22), (0x04, 0x07, 0x02)
+LEGS = (
+    "leg_right_front",
+    "leg_right_middle",
+    "leg_right_back",
+    "leg_left_front",
+    "leg_left_middle",
+    "leg_left_back",
+)
+GROUP = {n: 0 if n in ("leg_right_front", "leg_left_middle", "leg_right_back") else 1 for n in LEGS}
+HIDDEN_LEGS = ("leg_left_middle", "leg_left_back")
 
 bpy.ops.wm.open_mainfile(filepath=blend)
 scene = bpy.context.scene
 lib.setup_render(scene, 960, samples)
 ob = bpy.data.objects
 D = math.radians
+cam = scene.camera
+beetle = ob["beetle"]
+base_loc = Vector(beetle.location)
 tmp = os.path.join(os.path.dirname(os.path.abspath(out_gif)), "_frames")
 os.makedirs(tmp, exist_ok=True)
+bpy.context.view_layer.update()
+
+hip = {n: Vector(ob[n].matrix_world.translation) for n in LEGS}
+foot_local = {}
+for n in LEGS:
+    lo = min(ob[n].data.vertices, key=lambda v: v.co.z).co
+    foot_local[n] = Vector((lo.x, lo.y, lo.z + FOOT_R))
+f0 = {n: Vector(ob[n].matrix_world @ foot_local[n]) for n in LEGS}
+ground_z = min(v.z for v in f0.values()) - FOOT_R
+
+cam_inv = cam.matrix_world.to_3x3().inverted()
+back = Vector((0, 1, 0))
+vb = cam_inv @ back
+dist = SCREEN_PX / 100.0 / math.hypot(vb.x, vb.y)
+t_end = WALK - 1
+t_cruise = t_end - DECEL
+v0 = dist / (t_cruise + DECEL / 2)
+
+
+def remaining(t):
+    if t <= t_cruise:
+        return dist - v0 * t
+    tau = t_end - t
+    return max(0.0, v0 * tau * tau / (2 * DECEL))
+
+
+def speed(t):
+    if t <= t_cruise:
+        return 1.0
+    return max(0.0, (t_end - t) / DECEL)
+
+
+def smooth(s):
+    return s * s * (3 - 2 * s)
+
+
+events = {}
+for n in LEGS:
+    off = GROUP[n] * GAIT / 2
+    times = []
+    m = 0
+    while t_end - off - m * GAIT > -2 * GAIT:
+        times.append(t_end - off - m * GAIT)
+        m += 1
+    events[n] = sorted(times)
+
+
+def plant(n, tl):
+    if tl > t_end - GAIT:
+        return Vector(f0[n])
+    return f0[n] + back * remaining(tl + GAIT / 4)
+
+
+def foot_target(n, t):
+    ev = events[n]
+    if t >= ev[-1]:
+        return Vector(f0[n])
+    if t <= ev[0]:
+        return plant(n, ev[0])
+    i = max(k for k in range(len(ev) - 1) if ev[k] <= t)
+    stance_end = ev[i] + GAIT / 2
+    if t <= stance_end:
+        return plant(n, ev[i])
+    s = (t - stance_end) / (ev[i + 1] - stance_end)
+    a, b = plant(n, ev[i]), plant(n, ev[i + 1])
+    p = a.lerp(b, smooth(s))
+    p.z += LIFT * math.sin(math.pi * s)
+    return p
+
+
+def beetle_matrix(loc, pitch, yaw, sxy, sz):
+    return Matrix.LocRotScale(loc, Euler((D(pitch), 0, D(yaw)), "XYZ"), Vector((sxy, sxy, sz)))
+
+
+def foot_at(n, mb, ang):
+    t = Matrix.Translation(hip[n]) @ Euler((ang[0], ang[1], 0), "XYZ").to_matrix().to_4x4()
+    return mb @ t @ foot_local[n]
+
+
+def solve(n, mb, target, ang):
+    ang = list(ang)
+    for _ in range(12):
+        p = foot_at(n, mb, ang)
+        r = np.array([p.y - target.y, p.z - target.z])
+        if np.abs(r).max() < 1e-4:
+            break
+        jac = np.zeros((2, 2))
+        for k in range(2):
+            a2 = list(ang)
+            a2[k] += 1e-3
+            q = foot_at(n, mb, a2)
+            jac[:, k] = (np.array([q.y, q.z]) - np.array([p.y, p.z])) / 1e-3
+        try:
+            step = np.linalg.solve(jac, -r)
+        except np.linalg.LinAlgError:
+            break
+        ang[0] = float(np.clip(ang[0] + step[0], -0.9, 0.9))
+        ang[1] = float(np.clip(ang[1] + step[1], -0.9, 0.9))
+    return ang
 
 
 def ease(t):
     return 1 - (1 - t) ** 3
 
 
-def pose(i):
+def open_pose(j):
     flap = yaw = pitch = 0.0
     sxy = sz = 1.0
-    if SQUASH_AT <= i < POP_AT:
-        k = (i - SQUASH_AT + 1) / (POP_AT - SQUASH_AT)
+    if SQUASH_AT <= j < POP_AT:
+        k = (j - SQUASH_AT + 1) / (POP_AT - SQUASH_AT)
         sxy, sz = 1 + 0.05 * k, 1 - 0.09 * k
-    if i >= POP_AT:
-        k = i - POP_AT
+    if j >= POP_AT:
+        k = j - POP_AT
         t = k / FPS
         flap = 100.0 * (1 - math.exp(-9 * t) * math.cos(15 * t))
         decay = math.exp(-0.32 * k)
@@ -60,58 +183,269 @@ def pose(i):
     return flap, yaw, pitch, sxy, sz
 
 
-def render(i):
-    f, yaw, pitch, sxy, sz = pose(i)
-    ob["beetle"].scale = (sxy, sxy, sz)
-    ob["flap_left_pivot"].rotation_euler = (0, -D(f), 0)
-    ob["flap_right_pivot"].rotation_euler = (0, D(f), 0)
-    ob["beetle"].rotation_euler = (D(pitch), 0, D(yaw))
+def make_ground():
+    z = ground_z
+    mat_fill = lib.flat_material("ground_fill", GROUND_FILL)
+    mat_grid = lib.flat_material("ground_grid", GRID_COL)
+
+    def quad_mesh(name, quads, mat, dz):
+        verts, faces = [], []
+        for q in quads:
+            base = len(verts)
+            verts += [(x, y, z + dz) for x, y in q]
+            faces.append((base, base + 1, base + 2, base + 3))
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(verts, [], faces)
+        o = bpy.data.objects.new(name, me)
+        o.data.materials.append(mat)
+        scene.collection.objects.link(o)
+        return o
+
+    big = 40.0
+    quad_mesh("ground", [[(-big, -big), (big, -big), (big, big), (-big, big)]], mat_fill, 0.0)
+    w, step, span = 0.05, 1.0, 20
+    quads = []
+    for k in range(-span, span + 1):
+        c = k * step
+        quads.append([(c - w, -big), (c + w, -big), (c + w, big), (c - w, big)])
+        quads.append([(-big, c - w), (big, c - w), (big, c + w), (-big, c + w)])
+    quad_mesh("ground_grid", quads, mat_grid, 0.002)
+
+
+class Step:
+    def __init__(self, n, born, pos):
+        self.born = born
+        me = bpy.data.meshes.new("step")
+        ring = [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
+        me.from_pydata(
+            [(0, 0, 0)] + [(x, y, 0) for x, y in ring],
+            [],
+            [(0, i + 1, (i + 1) % 28 + 1) for i in range(28)],
+        )
+        self.mat = lib.flat_material("step_mat", SHADOW_COL)
+        me.materials.append(self.mat)
+        self.obj = bpy.data.objects.new("step", me)
+        self.obj.location = (pos.x, pos.y, ground_z + 0.004)
+        scene.collection.objects.link(self.obj)
+
+    def update(self, t):
+        age = (t - self.born) / STEP_LIFE
+        vis = 0 <= age < 1
+        self.obj.hide_render = not vis
+        if vis:
+            grow = 0.85 + 0.3 * ease(min(1.0, age * 3))
+            self.obj.scale = (0.24 * grow, 0.13 * grow, 1)
+            k = age**1.5
+            col = [SHADOW_COL[i] + (GROUND_FILL[i] - SHADOW_COL[i]) * k for i in range(3)]
+            self.mat.node_tree.nodes["Emission"].inputs["Color"].default_value = lib.rgb(col)
+
+
+steps = []
+if GROUND:
+    make_ground()
+    for n in LEGS:
+        for tl in events[n]:
+            if 0 <= tl <= t_end:
+                steps.append(Step(n, tl, plant(n, tl).copy()))
+    for n in HIDDEN_LEGS:
+        ob[n].hide_render = False
+
+leg_mat = bpy.data.materials["leg_depth_fade"]
+cull = [n for n in leg_mat.node_tree.nodes if n.bl_idname == "ShaderNodeMath"][0]
+cull_base = cull.inputs[1].default_value
+CULL_SIGN = -1.0
+
+ang_state = {n: [0.0, 0.0] for n in LEGS}
+
+
+def render_frame(idx, t, loc, pitch, yaw, sxy, sz, flap):
+    mb = beetle_matrix(loc, pitch, yaw, sxy, sz)
+    beetle.location = loc
+    beetle.rotation_euler = (D(pitch), 0, D(yaw))
+    beetle.scale = (sxy, sxy, sz)
+    for n in LEGS:
+        ang_state[n] = solve(n, mb, foot_target(n, t), ang_state[n])
+        ob[n].rotation_euler = (ang_state[n][0], ang_state[n][1], 0)
+        if GROUND and n in HIDDEN_LEGS:
+            ob[n].hide_render = True
+    cull.inputs[1].default_value = cull_base + CULL_SIGN * (cam_inv @ (loc - base_loc)).z
+    ob["flap_left_pivot"].rotation_euler = (0, -D(flap), 0)
+    ob["flap_right_pivot"].rotation_euler = (0, D(flap), 0)
     for n in ("flap_left_lines", "flap_right_lines"):
-        ob[n].hide_render = f > 4
-    path = os.path.join(tmp, f"{i:03d}.png")
+        ob[n].hide_render = flap > 4
+    for s in steps:
+        s.update(t)
+    path = os.path.join(tmp, f"{idx:03d}.png")
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
-    shot = Image.open(path).convert("RGB").crop(CROP).resize((MODEL, MODEL), Image.LANCZOS)
-    canvas = Image.new("RGB", (res, HEIGHT), (0, 0, 0))
-    canvas.paste(shot, ((res - MODEL) // 2, 0))
-    return canvas
+    return Image.open(path).convert("RGB").crop(CROP)
 
 
-frames = [render(0)] + [render(i) for i in range(SQUASH_AT, LIVE)]
-base = frames[-1]
-mask = Image.open(WORDMARK).convert("RGBA").split()[3]
-word = Image.new("RGBA", mask.size, GREEN + (255,))
-word.putalpha(mask)
-solid = np.array(mask) > 127
+def walk_frame(i):
+    t = float(i)
+    loc = base_loc + back * remaining(t)
+    bob = BOB * speed(t) * math.cos(2 * math.pi * 2 * t / GAIT)
+    loc = loc + Vector((0, 0, bob))
+    return render_frame(i, t, loc, 0.0, 0.0, 1.0, 1.0, 0.0)
+
+
+def open_frame(j):
+    flap, yaw, pitch, sxy, sz = open_pose(j)
+    return render_frame(WALK + j, t_end + 1 + j, base_loc, pitch, yaw, sxy, sz, flap)
+
+
+def noise_field(seed, size):
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(2):
+        coarse = ndimage.gaussian_filter(rng.standard_normal((size, size)), 7)
+        fine = ndimage.gaussian_filter(rng.standard_normal((size, size)), 2.2)
+        out.append(coarse / coarse.std() * 1.1 + fine / fine.std() * 0.4)
+    return out
+
+
+WARPS = [noise_field(11 + s, CROP[2] - CROP[0]) for s in range(STATES)]
+GRID_XY = np.mgrid[0 : CROP[2] - CROP[0], 0 : CROP[3] - CROP[1]]
+
+
+def warp(raw, state):
+    dy, dx = WARPS[state]
+    arr = np.array(raw)
+    coords = [GRID_XY[0] + dy, GRID_XY[1] + dx]
+    chans = [
+        ndimage.map_coordinates(arr[..., c], coords, order=1, mode="nearest") for c in range(3)
+    ]
+    return Image.fromarray(np.stack(chans, axis=-1).astype(np.uint8))
+
+
+alpha_src = np.array(Image.open(WORDMARK).convert("RGBA").split()[3], dtype=float) / 255.0
+SRC_W, SRC_H = alpha_src.shape[1], alpha_src.shape[0]
+solid = alpha_src > 0.5
 edge = solid & ~ndimage.binary_erosion(solid)
 stroke = 2.0 * solid.sum() / edge.sum()
 target = BEETLE_STROKE * MODEL / (CROP[2] - CROP[0])
-tw = min(int(res * 0.96), int(mask.width * target / stroke))
-word = word.resize((tw, int(tw * word.height / word.width)), Image.LANCZOS)
-print("wordmark stroke", round(stroke, 1), "target px", round(target, 1), "width", tw)
-slot_y = MODEL + (HEIGHT - MODEL) // 2
+TW = min(int(res * 0.96), int(SRC_W * target / stroke))
+TH = int(TW * SRC_H / SRC_W)
+SCALE = TW / SRC_W
+print("wordmark stroke", round(stroke, 1), "target px", round(target, 1), "width", TW)
+
+lab, nlab = ndimage.label(solid, structure=np.ones((3, 3)))
+boxes = ndimage.find_objects(lab)
+areas = ndimage.sum(solid, lab, range(1, nlab + 1))
+parent = list(range(nlab))
+for i in range(nlab):
+    for j in range(nlab):
+        bi, bj = boxes[i], boxes[j]
+        inside = (
+            i != j
+            and bi[0].start <= bj[0].start
+            and bi[0].stop >= bj[0].stop
+            and bi[1].start <= bj[1].start
+            and bi[1].stop >= bj[1].stop
+            and areas[j] < areas[i]
+        )
+        if inside:
+            parent[j] = i
+groups = {}
+for j in range(nlab):
+    groups.setdefault(parent[j], []).append(j + 1)
+letters = []
+for ids in groups.values():
+    m = np.isin(lab, ids)
+    ys, xs = np.nonzero(m)
+    letters.append({"ids": ids, "bbox": (xs.min(), ys.min(), xs.max(), ys.max())})
+letters.sort(key=lambda L: L["bbox"][0])
+for idx, L in enumerate(letters):
+    L["idx"] = idx
+    padded = np.pad(alpha_src * np.isin(lab, L["ids"]), 4)
+    L["contours"] = [c[:, ::-1] - 4 for c in measure.find_contours(padded, 0.5)]
 
 
-def title(k):
-    t = k / FPS
-    s = 1 - math.exp(-9 * t) * math.cos(15 * t)
-    st = 0.12 * math.exp(-0.45 * k) * math.cos(k * 1.1)
-    ang = 5.0 * math.sin(k * 1.7) * math.exp(-0.3 * k)
-    w = max(1, int(word.width * s * (1 - st * 0.5)))
-    h = max(1, int(word.height * s * (1 + st)))
-    img = word.resize((w, h), Image.LANCZOS).rotate(ang, resample=Image.BICUBIC, expand=True)
-    bg = base.copy()
-    bg.paste(img, ((res - img.width) // 2, slot_y - img.height // 2), img)
-    return bg
+def snoise(n, sigma, rng):
+    a = ndimage.gaussian_filter1d(rng.standard_normal(n), sigma, mode="wrap")
+    return a / (a.std() + 1e-9)
 
 
-frames += [title(k) for k in range(TITLE)]
-frames += [title(TITLE)]
-durations = [IDLE_MS] + [FRAME_MS] * (len(frames) - 2) + [FRAME_MS * END]
+def roughen(pts, rng, amp):
+    seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+    cum = np.r_[0, np.cumsum(seg)]
+    n = max(12, int(cum[-1] / 5))
+    u = np.linspace(0, cum[-1], n, endpoint=False)
+    p = np.stack([np.interp(u, cum, pts[:, 0]), np.interp(u, cum, pts[:, 1])], axis=1)
+    tang = np.roll(p, -1, axis=0) - np.roll(p, 1, axis=0)
+    nrm = np.stack([tang[:, 1], -tang[:, 0]], axis=1)
+    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-9
+    off = (snoise(n, 1.5, rng) * 1.2 + snoise(n, 6, rng) * 2.0) * amp
+    return p + nrm * off[:, None]
+
+
+def letter_mask(L, state):
+    acc = Image.new("1", (SRC_W, SRC_H), 0)
+    for k, c in enumerate(L["contours"]):
+        rng = np.random.default_rng(1000 * state + 10 * L["idx"] + k)
+        p = roughen(c, rng, 1.0 if ROUGH else 0.0)
+        layer = Image.new("1", (SRC_W, SRC_H), 0)
+        ImageDraw.Draw(layer).polygon([tuple(q) for q in p], fill=1)
+        acc = ImageChops.logical_xor(acc, layer)
+    return acc.convert("L").resize((TW, TH), Image.LANCZOS)
+
+
+for L in letters:
+    L["masks"] = [letter_mask(L, s) for s in range(STATES)]
+    x0, y0, x1, y1 = (v * SCALE for v in L["bbox"])
+    yy, xx = np.mgrid[0:TH, 0:TW]
+    sgrid = ((xx - x0) / max(1.0, x1 - x0) + 0.35 * (yy - y0) / max(1.0, y1 - y0)) / 1.35
+    L["sgrid"] = sgrid
+WX, WY = (res - TW) // 2, MODEL + (HEIGHT - MODEL) // 2 - TH // 2
+
+
+def compose(raw, state, progress=()):
+    shot = warp(raw, state) if ROUGH else raw
+    shot = shot.resize((MODEL, MODEL), Image.LANCZOS)
+    canvas = Image.new("RGBA", (res, HEIGHT), (0, 0, 0, 255))
+    canvas.paste(shot, ((res - MODEL) // 2, 0))
+    for L, p in zip(letters, progress, strict=False):
+        if p <= 0:
+            continue
+        reveal = np.clip((p * 1.1 - L["sgrid"]) / 0.1, 0, 1)
+        a = (np.array(L["masks"][state], dtype=float) * reveal).astype(np.uint8)
+        layer = Image.new("RGBA", (TW, TH), GREEN + (255,))
+        layer.putalpha(Image.fromarray(a))
+        canvas.alpha_composite(layer, (WX, WY))
+    return canvas.convert("RGB")
+
+
+frames, durations = [], []
+counter = 0
+
+
+def add(raw, ms, progress=()):
+    global counter
+    frames.append(compose(raw, (counter // 2) % STATES, progress))
+    durations.append(ms)
+    counter += 1
+
+
+for i in range(WALK):
+    add(walk_frame(i), IDLE_MS if i == WALK - 1 else FRAME_MS)
+for j in range(OPEN):
+    raw = open_frame(j)
+    add(raw, FRAME_MS)
+n_letters = len(letters)
+title_frames = LETTER_STEP * (n_letters - 1) + LETTER_FRAMES + 1
+for k in range(title_frames):
+    prog = [
+        smooth(min(1.0, max(0.0, (k - i * LETTER_STEP) / LETTER_FRAMES))) for i in range(n_letters)
+    ]
+    add(raw, FRAME_MS, prog)
+for _ in range(HOLD):
+    add(raw, FRAME_MS, [1.0] * n_letters)
+durations[-1] = FINAL_MS
+
 sheet = Image.new("RGB", (res * 2, HEIGHT))
-sheet.paste(base, (0, 0))
+sheet.paste(frames[WALK - 1], (0, 0))
 sheet.paste(frames[-1], (res, 0))
-pal = sheet.quantize(colors=48, method=Image.Quantize.MEDIANCUT)
+pal = sheet.quantize(colors=64, method=Image.Quantize.MEDIANCUT)
 out = [fr.quantize(palette=pal, dither=Image.Dither.NONE) for fr in frames]
 out[0].save(out_gif, save_all=True, append_images=out[1:], duration=durations, loop=0, disposal=1)
 for name in os.listdir(tmp):
