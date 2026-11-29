@@ -1,0 +1,80 @@
+import math
+import os
+import sys
+
+import bpy
+from PIL import Image, ImageDraw
+
+import lib
+
+blend, out_gif = sys.argv[1], sys.argv[2]
+res = int(sys.argv[3]) if len(sys.argv) > 3 else 480
+samples = int(sys.argv[4]) if len(sys.argv) > 4 else 24
+FPS = 25
+CROP = (130, 90, 830, 790)
+SQUASH_AT, POP_AT, LIVE, FLOOD, END = 3, 6, 22, 7, 8
+GREEN = (0xA2, 0xEB, 0x44)
+
+bpy.ops.wm.open_mainfile(filepath=blend)
+scene = bpy.context.scene
+lib.setup_render(scene, 960, samples)
+ob = bpy.data.objects
+D = math.radians
+tmp = os.path.join(os.path.dirname(os.path.abspath(out_gif)), "_frames")
+os.makedirs(tmp, exist_ok=True)
+
+
+def ease(t):
+    return 1 - (1 - t) ** 3
+
+
+def pose(i):
+    flap = yaw = pitch = 0.0
+    sxy = sz = 1.0
+    if SQUASH_AT <= i < POP_AT:
+        k = (i - SQUASH_AT + 1) / (POP_AT - SQUASH_AT)
+        sxy, sz = 1 + 0.05 * k, 1 - 0.09 * k
+    if i >= POP_AT:
+        k = i - POP_AT
+        t = k / FPS
+        flap = 100.0 * (1 - math.exp(-9 * t) * math.cos(15 * t))
+        decay = math.exp(-0.32 * k)
+        yaw = 3.5 * math.sin(k * 1.7) * decay
+        pitch = 1.4 * math.sin(k * 2.3 + 1.0) * decay
+        stretch = 0.07 * math.exp(-0.45 * k) * math.cos(k * 1.1)
+        sxy, sz = 1 - stretch * 0.5, 1 + stretch
+    return flap, yaw, pitch, sxy, sz
+
+
+def render(i):
+    f, yaw, pitch, sxy, sz = pose(i)
+    ob["beetle"].scale = (sxy, sxy, sz)
+    ob["flap_left_pivot"].rotation_euler = (0, -D(f), 0)
+    ob["flap_right_pivot"].rotation_euler = (0, D(f), 0)
+    ob["beetle"].rotation_euler = (D(pitch), 0, D(yaw))
+    path = os.path.join(tmp, f"{i:03d}.png")
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    return Image.open(path).convert("RGB").crop(CROP).resize((res, res), Image.LANCZOS)
+
+
+live = LIVE
+frames = [render(i) for i in range(live)]
+last = frames[-1]
+cx, cy = res * 0.46, res * 0.55
+reach = math.hypot(res, res)
+for j in range(FLOOD):
+    r = reach * ease((j + 1) / FLOOD)
+    img = last.copy()
+    ImageDraw.Draw(img).ellipse((cx - r, cy - r, cx + r, cy + r), fill=GREEN)
+    frames.append(img)
+frames += [Image.new("RGB", (res, res), GREEN)] * END
+pal = frames[live - 1].quantize(colors=32, method=Image.Quantize.MEDIANCUT)
+out = [fr.quantize(palette=pal, dither=Image.Dither.NONE) for fr in frames]
+out[0].save(
+    out_gif, save_all=True, append_images=out[1:], duration=int(1000 / FPS), loop=0, disposal=1
+)
+for name in os.listdir(tmp):
+    os.remove(os.path.join(tmp, name))
+os.rmdir(tmp)
+print("wrote", out_gif, len(frames), "frames")
