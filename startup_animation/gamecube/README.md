@@ -11,6 +11,6 @@ Solid beetlebox: a cube body, 6 legs (3 per flank), a mandible, and two flaps th
 
 Animation: swing `flap_left_pivot` and `flap_right_pivot` open, shake `beetle` by yaw and pitch, flood the screen green.
 
-Preview gif: `python3 source/anim.py beetlebox.blend gamecube.gif 480 24` renders flaps open, a small shake, then the wordmark from `logo/bbtextpng.png`, recolored to the model green, popping in under the model. The gif is generated, not committed.
+Preview gif: `python3 source/anim.py beetlebox.blend gamecube.gif 480 24` renders flaps open, a small shake, then the wordmark from `logo/bbtextpng.png`, recolored to the model green, popping in under the model, scaled so its stroke matches the beetle stroke, with a 0.3s hold before the flaps open. The gif is generated, not committed.
 
 Rebuild: `pip install bpy trimesh shapely manifold3d svgpathtools scipy numpy`, then `python3 source/fit.py`, `python3 source/build.py logo.svg out`, `python3 source/render.py out/beetlebox.blend out '{"matched":{}}' 960 96`.

@@ -3,7 +3,9 @@ import os
 import sys
 
 import bpy
+import numpy as np
 from PIL import Image
+from scipy import ndimage
 
 import lib
 
@@ -20,6 +22,10 @@ FPS = 25
 CROP = (130, 90, 830, 790)
 SQUASH_AT, POP_AT, LIVE, TITLE, END = 3, 6, 22, 18, 22
 GREEN = (0xA2, 0xEB, 0x44)
+BEETLE_STROKE = 20.0
+DELAY_MS = 300
+FRAME_MS = int(1000 / FPS)
+IDLE_MS = DELAY_MS - FRAME_MS * (POP_AT - SQUASH_AT)
 HEIGHT = int(res * 1.18)
 MODEL = int(res * 0.92)
 
@@ -71,13 +77,18 @@ def render(i):
     return canvas
 
 
-live = LIVE
-frames = [render(i) for i in range(live)]
+frames = [render(0)] + [render(i) for i in range(SQUASH_AT, LIVE)]
+base = frames[-1]
 mask = Image.open(WORDMARK).convert("RGBA").split()[3]
 word = Image.new("RGBA", mask.size, GREEN + (255,))
 word.putalpha(mask)
-tw = int(res * 0.7)
+solid = np.array(mask) > 127
+edge = solid & ~ndimage.binary_erosion(solid)
+stroke = 2.0 * solid.sum() / edge.sum()
+target = BEETLE_STROKE * MODEL / (CROP[2] - CROP[0])
+tw = min(int(res * 0.96), int(mask.width * target / stroke))
 word = word.resize((tw, int(tw * word.height / word.width)), Image.LANCZOS)
+print("wordmark stroke", round(stroke, 1), "target px", round(target, 1), "width", tw)
 slot_y = MODEL + (HEIGHT - MODEL) // 2
 
 
@@ -89,21 +100,20 @@ def title(k):
     w = max(1, int(word.width * s * (1 - st * 0.5)))
     h = max(1, int(word.height * s * (1 + st)))
     img = word.resize((w, h), Image.LANCZOS).rotate(ang, resample=Image.BICUBIC, expand=True)
-    bg = frames[live - 1].copy()
+    bg = base.copy()
     bg.paste(img, ((res - img.width) // 2, slot_y - img.height // 2), img)
     return bg
 
 
 frames += [title(k) for k in range(TITLE)]
-frames += [title(TITLE)] * END
+frames += [title(TITLE)]
+durations = [IDLE_MS] + [FRAME_MS] * (len(frames) - 2) + [FRAME_MS * END]
 sheet = Image.new("RGB", (res * 2, HEIGHT))
-sheet.paste(frames[live - 1], (0, 0))
+sheet.paste(base, (0, 0))
 sheet.paste(frames[-1], (res, 0))
 pal = sheet.quantize(colors=48, method=Image.Quantize.MEDIANCUT)
 out = [fr.quantize(palette=pal, dither=Image.Dither.NONE) for fr in frames]
-out[0].save(
-    out_gif, save_all=True, append_images=out[1:], duration=int(1000 / FPS), loop=0, disposal=1
-)
+out[0].save(out_gif, save_all=True, append_images=out[1:], duration=durations, loop=0, disposal=1)
 for name in os.listdir(tmp):
     os.remove(os.path.join(tmp, name))
 os.rmdir(tmp)
