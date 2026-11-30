@@ -259,10 +259,10 @@ def render_frame(idx, t, loc, pitch, yaw, sxy, sz, flap, solid=False):
     for n in ("flap_left_lines", "flap_right_lines"):
         ob[n].hide_render = flap > 4
     for n in ("flap_left", "flap_right"):
-        ob[n].material_slots[0].material = bpy.data.materials[
-            "inner_black" if flap > 4 and not solid else "flat_green"
-        ]
-        ob[n + "_rim"].hide_render = flap <= 4 or solid
+        opened = flap > 4 and not solid
+        ob[n].hide_render = opened
+        ob[n + "_fill"].hide_render = not opened
+        ob[n + "_rim"].hide_render = not opened
     path = os.path.join(tmp, f"{idx:03d}.png")
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
@@ -439,7 +439,6 @@ def hits_box(path, strict):
 
 STEP = 0.5
 NSTEP = 90
-RESTIT = 0.2
 PATHS = np.zeros((NP, NSTEP, 2))
 LAND_T = np.zeros(NP)
 LAND = np.zeros((NP, 2))
@@ -453,10 +452,6 @@ def simulate(v, gy):
     while t < NSTEP * STEP - STEP:
         t += STEP
         x += vx * STEP
-        if x < EDGE_PX:
-            x, vx = 2 * EDGE_PX - x, -vx * RESTIT
-        elif x > res - EDGE_PX:
-            x, vx = 2 * (res - EDGE_PX) - x, -vx * RESTIT
         y = SPAWN[1] + v[1] * t + 0.5 * GRAV * t * t
         if y >= gy:
             out.append((x, gy))
@@ -469,7 +464,7 @@ fallbacks = 0
 for k in range(NP):
     gy = LAND_Y + rng_p.uniform(-14, 14) * K
     for _ in range(6000):
-        ang = rng_p.uniform(-math.pi + 0.15, -0.15)
+        ang = -math.pi / 2 + rng_p.uniform(-0.5, 0.5)
         spd = rng_p.uniform(15, 27) * K
         v = np.array([spd * math.cos(ang), spd * math.sin(ang)])
         path, t_land = simulate(v, gy)

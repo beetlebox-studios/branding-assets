@@ -232,7 +232,7 @@ cc = cavity.triangles_center
 dv = np.abs((((body.vertices[:, None, :] - cc[None]) * cn[None]).sum(-1)).max(axis=1))
 onc = dv[body.faces].max(axis=1) < 0.05
 upf = (body.face_normals @ (-ey)) > 0.6
-body_mat = np.where(onc, 2, np.where(upf, 1, 0))
+body_mat = np.where(onc | upf, 1, 0)
 print(
     "body faces",
     len(body.faces),
@@ -403,7 +403,7 @@ def add(name, mesh, mats, mat_idx=None, parent=beetle, origin=None):
     return ob
 
 
-add("body", body, [M_toon, M_inner, M_flat], body_mat)
+add("body", body, [M_toon, M_inner], body_mat)
 for name, m in {"flap_left": flapL, "flap_right": flapR}.items():
     piv = bpy.data.objects.new(name + "_pivot", None)
     piv.location = Vector(bl(hinge[name]).tolist())
@@ -412,12 +412,38 @@ for name, m in {"flap_left": flapL, "flap_right": flapR}.items():
     add(name, m, [M_flat], parent=piv, origin=hinge[name])
     add(name + "_lines", lines[name], [M_inner], parent=piv, origin=hinge[name])
     x0, x1 = (0, W / 2 - RAD) if name == "flap_left" else (W / 2 + RAD, W)
-    loop = np.array(
-        [[x0, FLAP_Y, Z0], [x1, FLAP_Y, Z0], [x1, FLAP_Y, D], [x0, FLAP_Y, D], [x0, FLAP_Y, Z0]]
+    xa, xb = x0 - RAD, x1 + RAD
+    za, zb = Z0 - RAD, D + RAD
+    rim_parts = []
+    for rx0, rx1, rz0, rz1 in (
+        (xa, x0 + RAD, za, zb),
+        (x1 - RAD, xb, za, zb),
+        (xa, xb, za, Z0 + RAD),
+        (xa, xb, D - RAD, zb),
+    ):
+        plate = trimesh.creation.box(extents=[rx1 - rx0, 0.8, rz1 - rz0])
+        plate.apply_translation([(rx0 + rx1) / 2, FLAP_Y, (rz0 + rz1) / 2])
+        rim_parts.append(plate)
+    fill = trimesh.creation.box(extents=[xb - xa, 0.4, zb - za])
+    fill.apply_translation([(xa + xb) / 2, FLAP_Y, (za + zb) / 2])
+    fo = add(name + "_fill", fill, [M_inner], parent=piv, origin=hinge[name])
+    fo.hide_render = True
+    fo.hide_viewport = True
+    rim = add(
+        name + "_rim",
+        trimesh.util.concatenate(rim_parts),
+        [M_flat],
+        parent=piv,
+        origin=hinge[name],
     )
-    rim = add(name + "_rim", tube(loop, RR), [M_flat], parent=piv, origin=hinge[name])
     rim.hide_render = True
     rim.hide_viewport = True
+crease_top = cav[6] + (TLb3 - cav[6]) * np.array([0, 1, 0])
+for k, vv in {
+    "interior_crease": np.array([crease_top, cav[7]]),
+    "interior_floor": np.array([cav[7], cav[5]]),
+}.items():
+    add(k, tube(vv, RR), [M_flat])
 for k, vv in rails.items():
     add(k, tube(rdp(vv, 0.1), RR), [M_flat])
 for k, vv in legs.items():

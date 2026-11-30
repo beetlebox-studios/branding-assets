@@ -31,10 +31,10 @@ for name, p in poses.items():
     for n in ("flap_left_lines", "flap_right_lines"):
         ob[n].hide_render = p.get("f", 0) > 4
     for n in ("flap_left", "flap_right"):
-        ob[n].material_slots[0].material = bpy.data.materials[
-            "inner_black" if p.get("f", 0) > 4 else "flat_green"
-        ]
-        ob[n + "_rim"].hide_render = p.get("f", 0) <= 4
+        opened = p.get("f", 0) > 4
+        ob[n].hide_render = opened
+        ob[n + "_fill"].hide_render = not opened
+        ob[n + "_rim"].hide_render = not opened
     scene.render.filepath = os.path.join(out_dir, name + ".png")
     bpy.ops.render.render(write_still=True)
     print("rendered", name)
