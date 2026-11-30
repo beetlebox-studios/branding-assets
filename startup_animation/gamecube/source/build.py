@@ -439,6 +439,12 @@ for name, m in {"flap_left": flapL, "flap_right": flapR}.items():
     rim.hide_render = True
     rim.hide_viewport = True
 crease_top = cav[6] + (TLb3 - cav[6]) * np.array([0, 1, 0])
+flat_y = np.array([0, 1, 0.0])
+wall_top_l = cav[6] + (TLb3 - cav[6]) * flat_y
+wall_top_r = cav[4] + (TRb3 - cav[4]) * flat_y
+wall = np.array([wall_top_l, wall_top_r, cav[5], cav[7]])
+wall_mesh = trimesh.convex.convex_hull(np.vstack([wall, wall - 0.3 * ez]))
+add("interior_back", wall_mesh, [M_flat])
 for k, vv in {
     "interior_crease": np.array([crease_top, cav[7]]),
     "interior_floor": np.array([cav[7], cav[5]]),
