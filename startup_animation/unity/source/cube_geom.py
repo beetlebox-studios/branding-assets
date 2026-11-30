@@ -75,6 +75,6 @@ def geometry(p):
                     best, bd = q, d
         if best is not None:
             d = (v - best) / (np.linalg.norm(v - best) + 1e-9)
-            ext = v + d * 4
-            slits.append(LineString([best - d * 2, ext]).buffer(ws / 2, cap_style=2))
+            ext = v + d * ws
+            slits.append(LineString([best - d * ws, ext]).buffer(ws / 2, cap_style=2))
     return hexa, cut, slits

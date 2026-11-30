@@ -1,3 +1,4 @@
+import itertools
 import json
 import os
 import sys
@@ -52,6 +53,24 @@ scene.collection.objects.link(root)
 
 half = s / 100.0
 cen_cam = to_cam(C0[0] + dx, C0[1] + dy, -10.0)
+root["center"] = list(world(cen_cam))
+Rm = np.array(cam.matrix_world.to_3x3())
+Rbox = Rm.T
+best_r0, best_a = None, 9.0
+for perm in itertools.permutations(range(3)):
+    for signs in itertools.product((1, -1), repeat=3):
+        P = np.zeros((3, 3))
+        for i, j in enumerate(perm):
+            P[i, j] = signs[i]
+        if np.linalg.det(P) < 0:
+            continue
+        cand = Rbox @ P
+        a = np.arccos(np.clip((np.trace(cand.T @ R) - 1) / 2, -1, 1))
+        if a < best_a:
+            best_r0, best_a = cand, a
+print("start angle", best_a)
+root["r0"] = [float(x) for x in best_r0.flatten()]
+root["rfit"] = [float(x) for x in np.array(R).flatten()]
 corners = [cen_cam + Vector((R @ v) * half) for v in V]
 
 
@@ -116,9 +135,6 @@ for idx, n in FACES:
             faces_all.append([base + t[0], base + t[1], base + t[2]])
 add_mesh("unity_cube_white", verts_all, faces_all, M_WHITE)
 
-for o in ob:
-    if o.parent is not None and o.name.startswith("unity"):
-        continue
 if render_png:
     for o in list(ob):
         if not o.name.startswith("unity") and o.type == "MESH":
@@ -129,5 +145,8 @@ if render_png:
     for o in list(ob):
         if not o.name.startswith("unity") and o.type == "MESH":
             o.hide_render = False
+for o in ob:
+    if o.name.startswith("unity_cube"):
+        o.hide_render = True
 bpy.ops.wm.save_as_mainfile(filepath=blend_out)
 print("saved", blend_out, os.path.exists(blend_out))
