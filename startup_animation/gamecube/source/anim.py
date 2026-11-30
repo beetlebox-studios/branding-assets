@@ -23,7 +23,7 @@ WORDMARK = (
 ROUGH = os.environ.get("ROUGHEN", "1") == "1"
 GROUND = os.environ.get("GROUND", "0") == "1"
 
-FPS = 25
+FPS = 50
 FRAME_MS = int(1000 / FPS)
 CROP = (130, 90, 830, 790)
 HEIGHT = int(res * 1.18)
@@ -31,12 +31,12 @@ MODEL = int(res * 0.92)
 GREEN = (0xA2, 0xEB, 0x44)
 BEETLE_STROKE = 20.0
 STATES = 3
-WALK, GAIT, DECEL, SCREEN_PX = 40, 6.0, 6.0, 720.0
+WALK, GAIT, DECEL, SCREEN_PX = 15, 5.0, 3.0, 720.0
 LIFT, BOB, FOOT_R = 0.16, 0.03, 0.10
-SQUASH_AT, POP_AT, OPEN = 0, 3, 19
+SQUASH_AT, POP_AT, OPEN = 0, 2, 15
 DELAY_MS = 300
-IDLE_MS = DELAY_MS - FRAME_MS * (POP_AT - SQUASH_AT)
-LETTER_FRAMES, LETTER_STEP, HOLD, FINAL_MS = 5, 2, 8, 1200
+IDLE_MS = FRAME_MS
+LETTER_FRAMES, LETTER_STEP, HOLD, FINAL_MS = 3, 2, 3, 1200
 GROUND_FILL, GRID_COL, SHADOW_COL = (0x1E, 0x33, 0x12), (0x45, 0x78, 0x22), (0x04, 0x07, 0x02)
 LEGS = (
     "leg_right_front",
@@ -174,9 +174,9 @@ def open_pose(j):
         k = (j - SQUASH_AT + 1) / (POP_AT - SQUASH_AT)
         sxy, sz = 1 + 0.05 * k, 1 - 0.09 * k
     if j >= POP_AT:
-        k = j - POP_AT
-        t = k / FPS
-        flap = 100.0 * (1 - math.exp(-9 * t) * math.cos(15 * t))
+        k = (j - POP_AT) * 25 / FPS
+        t = (j - POP_AT) / FPS
+        flap = 100.0 * (1 - math.exp(-12 * t) * math.cos(15 * t))
         decay = math.exp(-0.32 * k)
         yaw = 3.5 * math.sin(k * 1.7) * decay
         pitch = 1.4 * math.sin(k * 2.3 + 1.0) * decay
@@ -363,7 +363,7 @@ for L in letters:
 WX, WY = (res - TW) // 2, MODEL + (HEIGHT - MODEL) // 2 - TH // 2
 
 
-N_PARTS = 30
+N_PARTS = 16
 K = res / 480
 rng_p = np.random.default_rng(7)
 spawn_w = (
@@ -380,7 +380,7 @@ areas_l = [np.count_nonzero(np.array(L["masks"][0]) > 127) for L in letters]
 tx, ty, tl_idx = [], [], []
 for li, L in enumerate(letters):
     ys, xs = np.nonzero(np.array(L["masks"][0]) > 127)
-    cnt = max(6, int(round(N_PARTS * areas_l[li] / sum(areas_l))))
+    cnt = max(2, int(round(N_PARTS * areas_l[li] / sum(areas_l))))
     pick = rng_p.choice(len(xs), cnt, replace=cnt > len(xs))
     tx += list(WX + xs[pick])
     ty += list(WY + ys[pick])
@@ -388,7 +388,7 @@ for li, L in enumerate(letters):
 TARGET = np.stack([tx, ty], axis=1).astype(float)
 LETTER_OF = np.array(tl_idx)
 NP = len(TARGET)
-GRAV = 1.1 * K
+GRAV = 6.0 * K
 MASK_RAW = render_frame(999, t_end + OPEN, base_loc, 0.0, 0.0, 1.0, 1.0, 100.0)
 mask_canvas = np.zeros((HEIGHT, res), bool)
 sm = np.array(MASK_RAW.resize((MODEL, MODEL), Image.BILINEAR)).sum(axis=2) > 120
@@ -396,7 +396,7 @@ x0 = (res - MODEL) // 2
 mask_canvas[:MODEL, x0 : x0 + MODEL] = sm
 mask_canvas = ndimage.binary_dilation(mask_canvas, iterations=max(2, int(9 * K)))
 GROUND_Y = float(np.nonzero(mask_canvas.any(axis=1))[0].max()) - 12 * K
-SAMPLE = np.arange(0, 120, 0.5)
+SAMPLE = np.arange(0, 60, 0.25)
 
 
 def hits_box(path):
@@ -404,7 +404,8 @@ def hits_box(path):
     ys = np.clip(np.round(path[:, 1]).astype(int), 0, HEIGHT - 1)
     inside = mask_canvas[ys, xs]
     first_out = np.argmax(~inside) if (~inside).any() else len(inside)
-    return inside[first_out:].any()
+    off = ((path[:, 0] < 4 * K) | (path[:, 0] > res - 4 * K)).any()
+    return inside[first_out:].any() or off
 
 
 VEL = np.zeros((NP, 2))
@@ -412,33 +413,33 @@ LAND_T = np.zeros(NP)
 LAND = np.zeros((NP, 2))
 for k in range(NP):
     gy = GROUND_Y + rng_p.uniform(-20, 30) * K
-    for _ in range(4000):
+    for _ in range(20000):
         ang = rng_p.uniform(-math.pi + 0.1, -0.1)
-        spd = rng_p.uniform(9, 22) * K
+        spd = rng_p.uniform(16, 40) * K
         v = np.array([spd * math.cos(ang), spd * math.sin(ang)])
         t_land = (-v[1] + math.sqrt(v[1] ** 2 + 2 * GRAV * (gy - SPAWN[1]))) / GRAV
         ts = SAMPLE[SAMPLE <= t_land]
         path = SPAWN + v * ts[:, None] + np.stack([0 * ts, 0.5 * GRAV * ts**2], axis=1)
         end = SPAWN + v * t_land + np.array([0, 0.5 * GRAV * t_land**2])
         path = np.vstack([path, end])
-        if not hits_box(path) and 0 < end[0] < res:
+        if not hits_box(path) and t_land <= 13:
             break
     VEL[k], LAND_T[k], LAND[k] = v, t_land, end
-D0 = rng_p.uniform(0, 1.5, NP)
+D0 = rng_p.uniform(0, 0.8, NP)
 LAND_T = LAND_T + D0
-T1 = LAND_T + 3 + LETTER_OF * LETTER_STEP * 1.5 + rng_p.uniform(0, 4, NP)
-DUR = rng_p.uniform(30, 44, NP)
+T1 = LAND_T + 0.5 + LETTER_OF * 0.4 + rng_p.uniform(0, 1, NP)
+DUR = rng_p.uniform(8, 10, NP)
 SIDE = np.where(TARGET[:, 0] < LAND[:, 0], -1.0, 1.0)
 ORBIT = rng_p.uniform(0.2, 0.6, NP) * 120 * K
 C1 = LAND + np.stack([SIDE * ORBIT, rng_p.uniform(10, 40, NP) * K], axis=1)
 C2 = np.stack([(LAND[:, 0] + TARGET[:, 0]) / 2 - SIDE * ORBIT * 0.5, TARGET[:, 1] - 40 * K], axis=1)
-AMP = rng_p.uniform(3, 6, NP) * K
+AMP = rng_p.uniform(2, 4, NP) * K
 PHASE = rng_p.uniform(0, 6.28, NP)
-PULSES = rng_p.integers(4, 7, NP)
+PULSES = rng_p.integers(2, 4, NP)
 PULSE_DEPTH = rng_p.uniform(0.9, 0.98, NP)
-RADIUS = rng_p.uniform(4.0, 6.0, NP) * K
+RADIUS = np.full(NP, 12.0 * MODEL / (CROP[2] - CROP[0]))
 T_DONE = np.array([(T1 + DUR)[LETTER_OF == li].max() for li in range(len(letters))])
-TAU_END = float(T_DONE.max()) + 6
+TAU_END = float(T_DONE.max()) + 3
 
 
 def swarm(tau):
@@ -460,7 +461,7 @@ def swarm(tau):
     side = np.stack([-tang[:, 1], tang[:, 0]], axis=1)
     wob = (AMP * np.sin(tau * 1.1 + PHASE) * (1 - su) * (u > 0))[:, None]
     pos = np.where((tau >= T1)[:, None], bez + side * wob, p_ball)
-    q = np.array([smooth(min(1.0, max(0.0, (tau - T_DONE[li]) / 5))) for li in range(len(letters))])
+    q = np.array([smooth(min(1.0, max(0.0, (tau - T_DONE[li]) / 3))) for li in range(len(letters))])
     rad = RADIUS * (1 - q[LETTER_OF])
     return pos, rad, s >= 0, q
 
@@ -514,7 +515,7 @@ counter = 0
 
 def add(raw, ms, tau=-99.0, shift=(0, 0)):
     global counter
-    frames.append(compose(raw, (counter // 3) % STATES, tau, shift))
+    frames.append(compose(raw, (counter // 2) % STATES, tau, shift))
     durations.append(ms)
     counter += 1
 
