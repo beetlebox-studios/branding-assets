@@ -10,10 +10,10 @@ Name the file after the game, lowercase, no spaces, `.png`:
 | Bubblefish | `bubblefish.png` | cropped to the artwork |
 | Book Wyrm | `bookwyrm.png` | cover art with the gray background removed |
 | Octane | `octane.png` | todo |
-| 250 is... | `250is.png` | orange card cut from the thumbnail |
-| Sumo Square | `sumosquare.png` | red board cut from the thumbnail, bottom-left corner was behind a sumo so it is notched |
-| Learn to Count | `learntocount.png` | letters cut from the thumbnail |
+| 250 is... | `250is.png` | orange card cut from the thumbnail, redrawn with crisp rounded corners |
+| Sumo Square | `sumosquare.png` | red board cut from the thumbnail, corners filled in solid |
+| Learn to Count | `learntocount.png` | cutout of the title, background removed |
 | Masknum Opus | `masknumopus.png` | mask and title cut from the thumbnail |
-| Molith | `molith.png` | letters with the white outline |
+| Molith | `molith.png` | orange letters rebuilt with an even white outline |
 
 Logos over 128px wide render smoothly, smaller ones render as pixel art.
