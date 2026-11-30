@@ -418,13 +418,13 @@ LETTER_OF = np.array(tl_idx)
 NP = len(TARGET)
 GRAV = 2.4 * K
 EDGE_PX = 12.0 * MODEL / (CROP[2] - CROP[0]) + 2 * K
-LAND_Y = WY + TH / 2
 MASK_RAW = render_frame(999, t_end + OPEN, base_loc, 0.0, 0.0, 1.0, 1.0, 100.0, solid=True)
 mask_canvas = np.zeros((HEIGHT, res), bool)
 sm = np.array(MASK_RAW.resize((MODEL, MODEL), Image.BILINEAR)).sum(axis=2) > 120
 x0 = (res - MODEL) // 2
 mask_canvas[:MODEL, x0 : x0 + MODEL] = sm
 mask_canvas = ndimage.binary_dilation(mask_canvas, iterations=max(2, int(9 * K)))
+LAND_Y = float(np.nonzero(mask_canvas.any(axis=1))[0].max()) - 4 * K
 SAMPLE = np.arange(0, 70, 0.5)
 
 
@@ -462,9 +462,9 @@ def simulate(v, gy):
 
 fallbacks = 0
 for k in range(NP):
-    gy = LAND_Y + rng_p.uniform(-14, 14) * K
+    gy = LAND_Y + rng_p.uniform(0, 24) * K
     for _ in range(6000):
-        ang = -math.pi / 2 + rng_p.uniform(-0.5, 0.5)
+        ang = -math.pi / 2 + rng_p.uniform(-1.0, 1.0)
         spd = rng_p.uniform(15, 27) * K
         v = np.array([spd * math.cos(ang), spd * math.sin(ang)])
         path, t_land = simulate(v, gy)
