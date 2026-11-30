@@ -232,8 +232,15 @@ cc = cavity.triangles_center
 dv = np.abs((((body.vertices[:, None, :] - cc[None]) * cn[None]).sum(-1)).max(axis=1))
 onc = dv[body.faces].max(axis=1) < 0.05
 upf = (body.face_normals @ (-ey)) > 0.6
-body_mat = np.where(onc | upf, 1, 0)
-print("body faces", len(body.faces), "black", int(body_mat.sum()))
+body_mat = np.where(onc, 2, np.where(upf, 1, 0))
+print(
+    "body faces",
+    len(body.faces),
+    "black",
+    int((body_mat == 1).sum()),
+    "green",
+    int((body_mat == 2).sum()),
+)
 
 flapL2 = poly_pts(2)
 flapR2 = poly_pts(3)
@@ -396,7 +403,7 @@ def add(name, mesh, mats, mat_idx=None, parent=beetle, origin=None):
     return ob
 
 
-add("body", body, [M_toon, M_inner], body_mat)
+add("body", body, [M_toon, M_inner, M_flat], body_mat)
 for name, m in {"flap_left": flapL, "flap_right": flapR}.items():
     piv = bpy.data.objects.new(name + "_pivot", None)
     piv.location = Vector(bl(hinge[name]).tolist())
@@ -404,6 +411,13 @@ for name, m in {"flap_left": flapL, "flap_right": flapR}.items():
     scene.collection.objects.link(piv)
     add(name, m, [M_flat], parent=piv, origin=hinge[name])
     add(name + "_lines", lines[name], [M_inner], parent=piv, origin=hinge[name])
+    x0, x1 = (0, W / 2 - RAD) if name == "flap_left" else (W / 2 + RAD, W)
+    loop = np.array(
+        [[x0, FLAP_Y, Z0], [x1, FLAP_Y, Z0], [x1, FLAP_Y, D], [x0, FLAP_Y, D], [x0, FLAP_Y, Z0]]
+    )
+    rim = add(name + "_rim", tube(loop, RR), [M_flat], parent=piv, origin=hinge[name])
+    rim.hide_render = True
+    rim.hide_viewport = True
 for k, vv in rails.items():
     add(k, tube(rdp(vv, 0.1), RR), [M_flat])
 for k, vv in legs.items():
