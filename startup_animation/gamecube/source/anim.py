@@ -259,10 +259,10 @@ def render_frame(idx, t, loc, pitch, yaw, sxy, sz, flap, solid=False):
     for n in ("flap_left_lines", "flap_right_lines"):
         ob[n].hide_render = flap > 4
     for n in ("flap_left", "flap_right"):
-        ob[n].material_slots[0].material = bpy.data.materials[
-            "inner_black" if flap > 4 and not solid else "flat_green"
-        ]
-        ob[n + "_rim"].hide_render = flap <= 4 or solid
+        opened = flap > 4 and not solid
+        ob[n].hide_render = opened
+        ob[n + "_fill"].hide_render = not opened
+        ob[n + "_rim"].hide_render = not opened
     path = os.path.join(tmp, f"{idx:03d}.png")
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
@@ -418,13 +418,13 @@ LETTER_OF = np.array(tl_idx)
 NP = len(TARGET)
 GRAV = 2.4 * K
 EDGE_PX = 12.0 * MODEL / (CROP[2] - CROP[0]) + 2 * K
-LAND_Y = WY + TH / 2
 MASK_RAW = render_frame(999, t_end + OPEN, base_loc, 0.0, 0.0, 1.0, 1.0, 100.0, solid=True)
 mask_canvas = np.zeros((HEIGHT, res), bool)
 sm = np.array(MASK_RAW.resize((MODEL, MODEL), Image.BILINEAR)).sum(axis=2) > 120
 x0 = (res - MODEL) // 2
 mask_canvas[:MODEL, x0 : x0 + MODEL] = sm
 mask_canvas = ndimage.binary_dilation(mask_canvas, iterations=max(2, int(9 * K)))
+LAND_Y = float(np.nonzero(mask_canvas.any(axis=1))[0].max()) - 4 * K
 SAMPLE = np.arange(0, 70, 0.5)
 
 
@@ -439,7 +439,6 @@ def hits_box(path, strict):
 
 STEP = 0.5
 NSTEP = 90
-RESTIT = 0.2
 PATHS = np.zeros((NP, NSTEP, 2))
 LAND_T = np.zeros(NP)
 LAND = np.zeros((NP, 2))
@@ -453,10 +452,6 @@ def simulate(v, gy):
     while t < NSTEP * STEP - STEP:
         t += STEP
         x += vx * STEP
-        if x < EDGE_PX:
-            x, vx = 2 * EDGE_PX - x, -vx * RESTIT
-        elif x > res - EDGE_PX:
-            x, vx = 2 * (res - EDGE_PX) - x, -vx * RESTIT
         y = SPAWN[1] + v[1] * t + 0.5 * GRAV * t * t
         if y >= gy:
             out.append((x, gy))
@@ -467,9 +462,9 @@ def simulate(v, gy):
 
 fallbacks = 0
 for k in range(NP):
-    gy = LAND_Y + rng_p.uniform(-14, 14) * K
+    gy = LAND_Y + rng_p.uniform(0, 24) * K
     for _ in range(6000):
-        ang = rng_p.uniform(-math.pi + 0.15, -0.15)
+        ang = -math.pi / 2 + rng_p.uniform(-1.0, 1.0)
         spd = rng_p.uniform(15, 27) * K
         v = np.array([spd * math.cos(ang), spd * math.sin(ang)])
         path, t_land = simulate(v, gy)
