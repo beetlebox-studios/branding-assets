@@ -27,7 +27,11 @@ cube = cube.resize((CUBE_W, round(CUBE_W * cube.height / cube.width)), Image.LAN
 word = src.crop((WORD_COLS, 0, src.width, src.height))
 word = word.crop(word.getbbox())
 word_h = round(TEXT_H * 1.05)
-word = word.resize((round(word_h * word.width / word.height), word_h), Image.LANCZOS)
+u_cols = np.array(word)[:, : int(word.width * 0.25), 3] > 128
+u_bottom = int(np.nonzero(u_cols.any(axis=1))[0].max()) + 1
+scale = word_h / word.height
+word = word.resize((round(word.width * scale), word_h), Image.LANCZOS)
+word_drop = round(u_bottom * scale)
 
 font = ImageFont.truetype(font_path, TEXT_H)
 probe = ImageDraw.Draw(Image.new("L", (1, 1)))
@@ -40,7 +44,7 @@ canvas0.alpha_composite(cube, ((res - cube.width) // 2, CUBE_CY - cube.height //
 ImageDraw.Draw(canvas0).text(
     (x0, BASE_Y), "made with", font=font, fill=(255, 255, 255, 255), anchor="ls"
 )
-canvas0.alpha_composite(word, (round(x0 + made_w + WORD_GAP), BASE_Y - word.height))
+canvas0.alpha_composite(word, (round(x0 + made_w + WORD_GAP), BASE_Y - word_drop))
 BASE = np.array(canvas0.convert("RGB"), dtype=float)
 
 
