@@ -464,7 +464,8 @@ RADIUS = np.full(NP, 12.0 * MODEL / (CROP[2] - CROP[0]))
 T_DONE = np.array([(T1 + DUR)[LETTER_OF == li].max() for li in range(len(letters))])
 TAU_END = float(T_DONE.max()) + 4
 TRAIL = rng_p.random(NP) < 0.45
-TAIL = np.arange(0.5, 8.0, 0.5)
+TAIL = np.arange(0.5, 45.0, 0.5)
+TRAIL_LEN = 2.5
 
 
 def swarm(tau):
@@ -516,32 +517,49 @@ def compose(raw, state, tau, shift):
     canvas.paste(shot, ((res - MODEL) // 2, 0))
     pos, rad, vis, q = swarm(tau)
     if vis.any():
-        layer = Image.new("RGBA", (res * 2, HEIGHT * 2), (0, 0, 0, 0))
+        layer = Image.new("RGBA", (res * 2, HEIGHT * 2), GREEN + (0,))
         draw = ImageDraw.Draw(layer)
-        past = [swarm(tau - d)[:3:2] for d in TAIL]
-        for k in np.nonzero(TRAIL & vis & (rad > 0.3))[0]:
+        in_flight = tau <= LAND_T
+        in_walk = tau >= T1
+        past = []
+        for d in TAIL:
+            td = tau - d
+            ok = (td >= D0) & ((in_flight) | (in_walk & (td >= T1)))
+            past.append((swarm(td)[0], ok))
+        green = GREEN + (255,)
+        for k in np.nonzero(TRAIL & vis & (rad > 0.3) & (in_flight | in_walk))[0]:
+            reach = 2 * (2 * TRAIL_LEN - 2) * rad[k]
             run = [2 * pos[k]]
             length = 0.0
-            for p, v in past:
-                if not v[k]:
+            for p, ok in past:
+                if not ok[k]:
                     break
-                length += float(np.linalg.norm(2 * p[k] - run[-1]))
-                run.append(2 * p[k])
-                if length > 2 * 52 * K:
+                pt = 2 * p[k]
+                seg = float(np.linalg.norm(pt - run[-1]))
+                if length + seg >= reach:
+                    pt = run[-1] + (pt - run[-1]) * ((reach - length) / max(seg, 1e-9))
+                    run.append(pt)
                     break
+                length += seg
+                run.append(pt)
             if len(run) > 1:
-                draw.line(
-                    [tuple(p) for p in run],
-                    fill=GREEN + (255,),
-                    width=int(4 * rad[k]),
-                    joint="curve",
-                )
+                r2 = 2 * rad[k]
+                draw.line([tuple(p) for p in run], fill=green, width=int(2 * r2), joint="curve")
+                for x, y in run:
+                    draw.ellipse((x - r2, y - r2, x + r2, y + r2), fill=green)
         for (x, y), r, v in zip(pos, rad, vis, strict=True):
             if v and r > 0.3:
-                draw.ellipse(
-                    (2 * (x - r), 2 * (y - r), 2 * (x + r), 2 * (y + r)), fill=GREEN + (255,)
-                )
-        canvas.alpha_composite(layer.resize((res, HEIGHT), Image.LANCZOS))
+                draw.ellipse((2 * (x - r), 2 * (y - r), 2 * (x + r), 2 * (y + r)), fill=green)
+        dots = layer.resize((res, HEIGHT), Image.LANCZOS)
+        if ROUGH:
+            s = MODEL / (CROP[2] - CROP[0])
+            dy, dx = (f[:HEIGHT, :res] * s for f in WARPS[state])
+            ys, xs = np.mgrid[0:HEIGHT, 0:res]
+            al = ndimage.map_coordinates(
+                np.array(dots.split()[3]), [ys + dy, xs + dx], order=1, mode="constant"
+            )
+            dots.putalpha(Image.fromarray(al.astype(np.uint8)))
+        canvas.alpha_composite(dots)
     for li, (L, p) in enumerate(zip(letters, q, strict=True)):
         if p <= 0:
             continue
