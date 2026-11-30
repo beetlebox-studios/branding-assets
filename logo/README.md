@@ -4,7 +4,7 @@
 
 | file | notes |
 | --- | --- |
-| `current/bbox.svg`, `current/bbox.png` | Vector mascot master, 960x960, black background, `#a2eb44`, 20px round-cap strokes. Box opening gaps and face gap equal the stroke width. Hand-tuned in Figma. The 3D model in `startup_animation/gamecube/` is built from this file. |
+| `current/bbox.svg`, `current/bbox.png` | Vector mascot master, 960x960, black background, `#a2eb44`, 20px round-cap strokes. Box opening gaps and face gap equal the stroke width. Hand-tuned in Figma. Work in progress, not authoritative. The 3D model in `startup_animation/gamecube/` uses it only as a loose placement guide. |
 
 ## Hand-drawn (white, in use)
 
