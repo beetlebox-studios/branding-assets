@@ -397,7 +397,7 @@ for L in letters:
 WX, WY = (res - TW) // 2, MODEL + (HEIGHT - MODEL) // 2 - TH // 2
 
 
-N_PARTS = 170
+N_PARTS = 90
 K = res / 480
 rng_p = np.random.default_rng(7)
 spawn_w = (
@@ -422,22 +422,30 @@ for li, L in enumerate(letters):
 TARGET = np.stack([tx, ty], axis=1).astype(float)
 LETTER_OF = np.array(tl_idx)
 NP = len(TARGET)
-GRAV = 0.55 * K
-ang_p = rng_p.uniform(-2.6, -0.55, NP)
-speed_p = rng_p.uniform(5, 12, NP) * K
+GRAV = 0.5 * K
+ang_p = rng_p.uniform(-2.3, -0.85, NP)
+speed_p = rng_p.uniform(11, 19, NP) * K
 VEL = np.stack([speed_p * np.cos(ang_p), speed_p * np.sin(ang_p)], axis=1)
-D0 = rng_p.uniform(0, 10, NP)
-TB = rng_p.uniform(6, 11, NP)
+D0 = rng_p.uniform(0, 9, NP)
+TB = rng_p.uniform(5, 8, NP)
 P1 = SPAWN + VEL * TB[:, None] + np.stack([0 * TB, 0.5 * GRAV * TB**2], axis=1)
 T1 = D0 + TB + LETTER_OF * LETTER_STEP * 1.5 + rng_p.uniform(0, 3, NP)
-DUR = rng_p.uniform(16, 24, NP)
-chord = TARGET - P1
-perp0 = np.stack([-chord[:, 1], chord[:, 0]], axis=1)
-perp0 /= np.linalg.norm(perp0, axis=1, keepdims=True) + 1e-9
-CTRL = (P1 + TARGET) / 2 + perp0 * (rng_p.uniform(-70, 70, NP) * K)[:, None]
+DUR = rng_p.uniform(26, 38, NP)
+SIDE = np.where(P1[:, 0] < SPAWN[0], -1.0, 1.0)
+ORBIT = rng_p.uniform(0.5, 1.0, NP) * 150 * K
+C1 = P1 + np.stack([SIDE * ORBIT, -rng_p.uniform(10, 50, NP) * K], axis=1)
+C2 = np.stack(
+    [
+        (P1[:, 0] + TARGET[:, 0]) / 2 + SIDE * ORBIT * 0.8,
+        TARGET[:, 1] - rng_p.uniform(20, 70, NP) * K,
+    ],
+    axis=1,
+)
 AMP = rng_p.uniform(3, 7, NP) * K
 PHASE = rng_p.uniform(0, 6.28, NP)
-RADIUS = rng_p.uniform(3.6, 5.6, NP) * K
+PULSES = rng_p.integers(3, 5, NP)
+PULSE_DEPTH = rng_p.uniform(0.7, 0.95, NP)
+RADIUS = rng_p.uniform(4.0, 6.0, NP) * K
 T_DONE = np.array([(T1 + DUR)[LETTER_OF == li].max() for li in range(len(letters))])
 TAU_END = float(T_DONE.max()) + 6
 
@@ -448,10 +456,16 @@ def swarm(tau):
     p_ball = SPAWN + VEL * ball[:, None] + np.stack([0 * ball, 0.5 * GRAV * ball**2], axis=1)
     p_ball = p_ball + np.stack([np.sin(tau * 1.3 + PHASE), np.cos(tau * 1.1 + PHASE)], axis=1) * K
     u = np.clip((tau - T1) / DUR, 0, 1)
-    su = u * u * (3 - 2 * u)
-    a, b, c = ((1 - su) ** 2)[:, None], (2 * (1 - su) * su)[:, None], (su**2)[:, None]
-    bez = a * P1 + b * CTRL + c * TARGET
-    tang = 2 * (1 - su)[:, None] * (CTRL - P1) + 2 * su[:, None] * (TARGET - CTRL)
+    w = 2 * np.pi * PULSES
+    su = u + PULSE_DEPTH * np.sin(w * u) / w
+    a, b = ((1 - su) ** 3)[:, None], (3 * (1 - su) ** 2 * su)[:, None]
+    c, d = (3 * (1 - su) * su**2)[:, None], (su**3)[:, None]
+    bez = a * P1 + b * C1 + c * C2 + d * TARGET
+    tang = (
+        3 * ((1 - su) ** 2)[:, None] * (C1 - P1)
+        + 6 * ((1 - su) * su)[:, None] * (C2 - C1)
+        + 3 * (su**2)[:, None] * (TARGET - C2)
+    )
     tang /= np.linalg.norm(tang, axis=1, keepdims=True) + 1e-9
     side = np.stack([-tang[:, 1], tang[:, 0]], axis=1)
     wob = (AMP * np.sin(tau * 1.1 + PHASE) * (1 - su))[:, None]
