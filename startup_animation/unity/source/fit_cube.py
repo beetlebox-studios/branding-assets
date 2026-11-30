@@ -2,11 +2,10 @@ import json
 import sys
 
 import numpy as np
+from cube_geom import C0, N, geometry
 from PIL import Image, ImageDraw
 from scipy.optimize import minimize
 from shapely.geometry import MultiPolygon
-
-from cube_geom import C0, N, geometry
 
 logo_path, out_json = sys.argv[1], sys.argv[2]
 TARGET_H = 356.0

@@ -3,13 +3,12 @@ import os
 import sys
 
 import bpy
+import lib
 import numpy as np
+from cube_geom import C0, FACES, V, geometry, rot
 from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 from shapely.geometry import MultiPolygon
-
-import lib
-from cube_geom import C0, FACES, V, geometry, rot
 
 fit_json, blend_in, blend_out = sys.argv[1], sys.argv[2], sys.argv[3]
 render_png = sys.argv[4] if len(sys.argv) > 4 else None
