@@ -17,4 +17,4 @@ Preview gif: `python3 source/anim.py beetlebox.blend gamecube.gif 480 24` render
 
 Rebuild: `pip install bpy trimesh shapely manifold3d svgpathtools scipy numpy`, then `python3 source/fit.py`, `python3 source/build.py logo.svg out`, `python3 source/render.py out/beetlebox.blend out '{"matched":{}}' 960 96`.
 
-Version: 0.5.0
+Version: 0.6.0
