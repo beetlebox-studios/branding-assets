@@ -21,7 +21,7 @@ WORDMARK = (
     else os.path.join(HERE, "..", "..", "..", "logo", "bbtextpng.png")
 )
 ROUGH = os.environ.get("ROUGHEN", "1") == "1"
-GROUND = os.environ.get("GROUND", "1") == "1"
+GROUND = os.environ.get("GROUND", "0") == "1"
 
 FPS = 25
 FRAME_MS = int(1000 / FPS)
@@ -37,7 +37,7 @@ SQUASH_AT, POP_AT, OPEN = 0, 3, 19
 DELAY_MS = 300
 IDLE_MS = DELAY_MS - FRAME_MS * (POP_AT - SQUASH_AT)
 LETTER_FRAMES, LETTER_STEP, HOLD, FINAL_MS = 5, 2, 8, 1200
-STEP_LIFE = 16.0
+STEP_LIFE = 25.0
 GROUND_FILL, GRID_COL, SHADOW_COL = (0x1E, 0x33, 0x12), (0x45, 0x78, 0x22), (0x04, 0x07, 0x02)
 LEGS = (
     "leg_right_front",
@@ -65,8 +65,11 @@ bpy.context.view_layer.update()
 hip = {n: Vector(ob[n].matrix_world.translation) for n in LEGS}
 foot_local = {}
 for n in LEGS:
-    lo = min(ob[n].data.vertices, key=lambda v: v.co.z).co
-    foot_local[n] = Vector((lo.x, lo.y, lo.z + FOOT_R))
+    vs = [v.co for v in ob[n].data.vertices]
+    zmin = min(v.z for v in vs)
+    low = [v for v in vs if v.z < zmin + 0.02]
+    cx, cy = sum(v.x for v in low) / len(low), sum(v.y for v in low) / len(low)
+    foot_local[n] = Vector((cx, cy, zmin + FOOT_R))
 f0 = {n: Vector(ob[n].matrix_world @ foot_local[n]) for n in LEGS}
 ground_z = min(v.z for v in f0.values()) - FOOT_R
 
@@ -212,8 +215,11 @@ def make_ground():
     quad_mesh("ground_grid", quads, mat_grid, 0.002)
 
 
+STEP_MAT = lib.flat_material("step_green", GREEN)
+
+
 class Step:
-    def __init__(self, n, born, pos):
+    def __init__(self, born, pos):
         self.born = born
         me = bpy.data.meshes.new("step")
         ring = [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
@@ -222,33 +228,23 @@ class Step:
             [],
             [(0, i + 1, (i + 1) % 28 + 1) for i in range(28)],
         )
-        self.mat = lib.flat_material("step_mat", SHADOW_COL)
-        me.materials.append(self.mat)
+        me.materials.append(STEP_MAT)
         self.obj = bpy.data.objects.new("step", me)
         self.obj.location = (pos.x, pos.y, ground_z + 0.004)
+        self.obj.scale = (0.24, 0.13, 1)
         scene.collection.objects.link(self.obj)
 
     def update(self, t):
-        age = (t - self.born) / STEP_LIFE
-        vis = 0 <= age < 1
-        self.obj.hide_render = not vis
-        if vis:
-            grow = 0.85 + 0.3 * ease(min(1.0, age * 3))
-            self.obj.scale = (0.24 * grow, 0.13 * grow, 1)
-            k = age**1.5
-            col = [SHADOW_COL[i] + (GROUND_FILL[i] - SHADOW_COL[i]) * k for i in range(3)]
-            self.mat.node_tree.nodes["Emission"].inputs["Color"].default_value = lib.rgb(col)
+        self.obj.hide_render = not (0 <= (t - self.born) / STEP_LIFE < 1)
 
 
 steps = []
 if GROUND:
     make_ground()
-    for n in LEGS:
-        for tl in events[n]:
-            if 0 <= tl <= t_end:
-                steps.append(Step(n, tl, plant(n, tl).copy()))
-    for n in HIDDEN_LEGS:
-        ob[n].hide_render = False
+for n in LEGS:
+    for tl in events[n]:
+        if 0 <= tl <= t_end:
+            steps.append(Step(tl, plant(n, tl).copy()))
 
 leg_mat = bpy.data.materials["leg_depth_fade"]
 cull = [n for n in leg_mat.node_tree.nodes if n.bl_idname == "ShaderNodeMath"][0]
@@ -286,7 +282,9 @@ def walk_frame(i):
     loc = base_loc + back * remaining(t)
     bob = BOB * speed(t) * math.cos(2 * math.pi * 2 * t / GAIT)
     loc = loc + Vector((0, 0, bob))
-    return render_frame(i, t, loc, 0.0, 0.0, 1.0, 1.0, 0.0)
+    off = cam_inv @ (loc - base_loc)
+    shift = (round(-off.y * 100), round(off.x * 100))
+    return render_frame(i, t, loc, 0.0, 0.0, 1.0, 1.0, 0.0), shift
 
 
 def open_frame(j):
@@ -298,8 +296,8 @@ def noise_field(seed, size):
     rng = np.random.default_rng(seed)
     out = []
     for _ in range(2):
-        coarse = ndimage.gaussian_filter(rng.standard_normal((size, size)), 7)
-        fine = ndimage.gaussian_filter(rng.standard_normal((size, size)), 2.2)
+        coarse = ndimage.gaussian_filter(rng.standard_normal((size, size)), 7, mode="wrap")
+        fine = ndimage.gaussian_filter(rng.standard_normal((size, size)), 2.2, mode="wrap")
         out.append(coarse / coarse.std() * 1.1 + fine / fine.std() * 0.4)
     return out
 
@@ -308,8 +306,8 @@ WARPS = [noise_field(11 + s, CROP[2] - CROP[0]) for s in range(STATES)]
 GRID_XY = np.mgrid[0 : CROP[2] - CROP[0], 0 : CROP[3] - CROP[1]]
 
 
-def warp(raw, state):
-    dy, dx = WARPS[state]
+def warp(raw, state, shift):
+    dy, dx = (np.roll(f, shift, axis=(0, 1)) for f in WARPS[state])
     arr = np.array(raw)
     coords = [GRID_XY[0] + dy, GRID_XY[1] + dx]
     chans = [
@@ -383,7 +381,7 @@ def letter_mask(L, state):
     acc = Image.new("1", (SRC_W, SRC_H), 0)
     for k, c in enumerate(L["contours"]):
         rng = np.random.default_rng(1000 * state + 10 * L["idx"] + k)
-        p = roughen(c, rng, 1.0 if ROUGH else 0.0)
+        p = roughen(c, rng, 0.6 if ROUGH else 0.0)
         layer = Image.new("1", (SRC_W, SRC_H), 0)
         ImageDraw.Draw(layer).polygon([tuple(q) for q in p], fill=1)
         acc = ImageChops.logical_xor(acc, layer)
@@ -399,12 +397,86 @@ for L in letters:
 WX, WY = (res - TW) // 2, MODEL + (HEIGHT - MODEL) // 2 - TH // 2
 
 
-def compose(raw, state, progress=()):
-    shot = warp(raw, state) if ROUGH else raw
+N_PARTS = 170
+K = res / 480
+rng_p = np.random.default_rng(7)
+spawn_w = (
+    ob["flap_left_pivot"].matrix_world.translation + ob["flap_right_pivot"].matrix_world.translation
+) / 2
+spawn_c = cam.matrix_world.inverted() @ spawn_w
+SPAWN = np.array(
+    [
+        ((480 + spawn_c.x * 100) - CROP[0]) * MODEL / (CROP[2] - CROP[0]) + (res - MODEL) // 2,
+        ((480 - spawn_c.y * 100) - CROP[1]) * MODEL / (CROP[3] - CROP[1]),
+    ]
+)
+areas_l = [np.count_nonzero(np.array(L["masks"][0]) > 127) for L in letters]
+tx, ty, tl_idx = [], [], []
+for li, L in enumerate(letters):
+    ys, xs = np.nonzero(np.array(L["masks"][0]) > 127)
+    cnt = max(6, int(round(N_PARTS * areas_l[li] / sum(areas_l))))
+    pick = rng_p.choice(len(xs), cnt, replace=cnt > len(xs))
+    tx += list(WX + xs[pick])
+    ty += list(WY + ys[pick])
+    tl_idx += [li] * cnt
+TARGET = np.stack([tx, ty], axis=1).astype(float)
+LETTER_OF = np.array(tl_idx)
+NP = len(TARGET)
+GRAV = 0.55 * K
+ang_p = rng_p.uniform(-2.6, -0.55, NP)
+speed_p = rng_p.uniform(5, 12, NP) * K
+VEL = np.stack([speed_p * np.cos(ang_p), speed_p * np.sin(ang_p)], axis=1)
+D0 = rng_p.uniform(0, 10, NP)
+TB = rng_p.uniform(6, 11, NP)
+P1 = SPAWN + VEL * TB[:, None] + np.stack([0 * TB, 0.5 * GRAV * TB**2], axis=1)
+T1 = D0 + TB + LETTER_OF * LETTER_STEP * 1.5 + rng_p.uniform(0, 3, NP)
+DUR = rng_p.uniform(16, 24, NP)
+chord = TARGET - P1
+perp0 = np.stack([-chord[:, 1], chord[:, 0]], axis=1)
+perp0 /= np.linalg.norm(perp0, axis=1, keepdims=True) + 1e-9
+CTRL = (P1 + TARGET) / 2 + perp0 * (rng_p.uniform(-70, 70, NP) * K)[:, None]
+AMP = rng_p.uniform(3, 7, NP) * K
+PHASE = rng_p.uniform(0, 6.28, NP)
+RADIUS = rng_p.uniform(3.6, 5.6, NP) * K
+T_DONE = np.array([(T1 + DUR)[LETTER_OF == li].max() for li in range(len(letters))])
+TAU_END = float(T_DONE.max()) + 6
+
+
+def swarm(tau):
+    s = tau - D0
+    ball = np.clip(s, 0, TB)
+    p_ball = SPAWN + VEL * ball[:, None] + np.stack([0 * ball, 0.5 * GRAV * ball**2], axis=1)
+    p_ball = p_ball + np.stack([np.sin(tau * 1.3 + PHASE), np.cos(tau * 1.1 + PHASE)], axis=1) * K
+    u = np.clip((tau - T1) / DUR, 0, 1)
+    su = u * u * (3 - 2 * u)
+    a, b, c = ((1 - su) ** 2)[:, None], (2 * (1 - su) * su)[:, None], (su**2)[:, None]
+    bez = a * P1 + b * CTRL + c * TARGET
+    tang = 2 * (1 - su)[:, None] * (CTRL - P1) + 2 * su[:, None] * (TARGET - CTRL)
+    tang /= np.linalg.norm(tang, axis=1, keepdims=True) + 1e-9
+    side = np.stack([-tang[:, 1], tang[:, 0]], axis=1)
+    wob = (AMP * np.sin(tau * 1.1 + PHASE) * (1 - su))[:, None]
+    pos = np.where((tau >= T1)[:, None], bez + side * wob, p_ball)
+    q = np.array([smooth(min(1.0, max(0.0, (tau - T_DONE[li]) / 5))) for li in range(len(letters))])
+    rad = RADIUS * (1 - q[LETTER_OF])
+    return pos, rad, s >= 0, q
+
+
+def compose(raw, state, tau, shift):
+    shot = warp(raw, state, shift) if ROUGH else raw
     shot = shot.resize((MODEL, MODEL), Image.LANCZOS)
     canvas = Image.new("RGBA", (res, HEIGHT), (0, 0, 0, 255))
     canvas.paste(shot, ((res - MODEL) // 2, 0))
-    for L, p in zip(letters, progress, strict=False):
+    pos, rad, vis, q = swarm(tau)
+    if vis.any():
+        layer = Image.new("RGBA", (res * 2, HEIGHT * 2), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(layer)
+        for (x, y), r, v in zip(pos, rad, vis, strict=True):
+            if v and r > 0.3:
+                draw.ellipse(
+                    (2 * (x - r), 2 * (y - r), 2 * (x + r), 2 * (y + r)), fill=GREEN + (255,)
+                )
+        canvas.alpha_composite(layer.resize((res, HEIGHT), Image.LANCZOS))
+    for L, p in zip(letters, q, strict=True):
         if p <= 0:
             continue
         reveal = np.clip((p * 1.1 - L["sgrid"]) / 0.1, 0, 1)
@@ -419,27 +491,25 @@ frames, durations = [], []
 counter = 0
 
 
-def add(raw, ms, progress=()):
+def add(raw, ms, tau=-99.0, shift=(0, 0)):
     global counter
-    frames.append(compose(raw, (counter // 2) % STATES, progress))
+    frames.append(compose(raw, (counter // 3) % STATES, tau, shift))
     durations.append(ms)
     counter += 1
 
 
 for i in range(WALK):
-    add(walk_frame(i), IDLE_MS if i == WALK - 1 else FRAME_MS)
+    raw, shift = walk_frame(i)
+    add(raw, IDLE_MS if i == WALK - 1 else FRAME_MS, shift=shift)
 for j in range(OPEN):
     raw = open_frame(j)
-    add(raw, FRAME_MS)
-n_letters = len(letters)
-title_frames = LETTER_STEP * (n_letters - 1) + LETTER_FRAMES + 1
-for k in range(title_frames):
-    prog = [
-        smooth(min(1.0, max(0.0, (k - i * LETTER_STEP) / LETTER_FRAMES))) for i in range(n_letters)
-    ]
-    add(raw, FRAME_MS, prog)
+    add(raw, FRAME_MS, tau=j - POP_AT)
+tau = OPEN - POP_AT
+while tau < TAU_END:
+    add(raw, FRAME_MS, tau=tau)
+    tau += 1
 for _ in range(HOLD):
-    add(raw, FRAME_MS, [1.0] * n_letters)
+    add(raw, FRAME_MS, tau=TAU_END)
 durations[-1] = FINAL_MS
 
 sheet = Image.new("RGB", (res * 2, HEIGHT))

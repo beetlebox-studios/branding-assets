@@ -9,7 +9,7 @@ Solid beetlebox: a cube body, 6 legs (3 per flank), a mandible, and two flaps th
 - Legs: a leg whose hip is farther than the cutoff in `params.json` turns solid black, so at most 4 legs show.
 - The 2D logo is a work in progress. It only guides where the eyes, mandible and legs sit.
 
-Preview gif: the beetle walks in from off screen, legs swing with feet planted on a ground grid and fading footstep ovals, then it squashes and the flaps pop open. The wordmark is traced to outlines and drawn in letter by letter. A roughen warp is applied to the gif frames only, never to the glb or blend. `GROUND=0` drops the ground, `ROUGHEN=0` drops the roughen.
+Preview gif: the beetle walks in from off screen with feet planted and green footsteps that cut to black after a second, then it squashes and the flaps pop open. A swarm of green circles scurries out and settles into the wordmark. A roughen warp is applied to the gif frames only, never to the glb or blend. `GROUND=1` adds a ground grid, `ROUGHEN=0` drops the roughen.
 
 Animation: swing `flap_left_pivot` and `flap_right_pivot` open, shake `beetle` by yaw and pitch, flood the screen green.
 

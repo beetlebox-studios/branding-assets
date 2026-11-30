@@ -289,15 +289,18 @@ rails = {
 }
 
 
-LEG_OUT, LEG_DROP = 58.0, 95.0
+LEG_DROP = 95.0
 KNEE_OUT, KNEE_DROP = 36.0, 48.0
-STRIDE_KNEE, STRIDE_FOOT = 22.0, 50.0
+ANKLE_OUT = 52.0
+STRIDE_KNEE, STRIDE_FOOT = 22.0, 44.0
+TOE_OUT, TOE_FWD = 20.0, 16.0
 
 
 def leg3(hip, side):
     knee = hip + np.array([KNEE_OUT, KNEE_DROP, side * STRIDE_KNEE])
-    foot = hip + np.array([LEG_OUT, LEG_DROP, side * STRIDE_FOOT])
-    return np.array([hip, knee, foot])
+    ankle = hip + np.array([ANKLE_OUT, LEG_DROP, side * STRIDE_FOOT])
+    toe = ankle + np.array([TOE_OUT, 0.0, -TOE_FWD])
+    return np.array([hip, knee, ankle, toe])
 
 
 sm = 0.5
