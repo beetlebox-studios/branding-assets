@@ -10,4 +10,4 @@ Version: 0.6.0
 
 Cube mock for the morph: `source/fit_cube.py assets/unity_logo_white.png cube_fit.json` fits a black cube with white inset outlines and three corner slits to the Unity cube by pixel overlap (IoU 0.92), placed on the beetlebox cube's centre and size. `source/build_cube.py cube_fit.json ../gamecube/beetlebox.blend out.blend render.png` builds that cube in 3D in the beetlebox camera, with the white frames lifted onto the faces, and renders it (IoU 0.91 against the logo).
 
-Version: 0.8.0
+Version: 0.9.0
