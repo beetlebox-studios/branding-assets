@@ -37,7 +37,6 @@ SQUASH_AT, POP_AT, OPEN = 0, 3, 19
 DELAY_MS = 300
 IDLE_MS = DELAY_MS - FRAME_MS * (POP_AT - SQUASH_AT)
 LETTER_FRAMES, LETTER_STEP, HOLD, FINAL_MS = 5, 2, 8, 1200
-STEP_LIFE = 25.0
 GROUND_FILL, GRID_COL, SHADOW_COL = (0x1E, 0x33, 0x12), (0x45, 0x78, 0x22), (0x04, 0x07, 0x02)
 LEGS = (
     "leg_right_front",
@@ -215,37 +214,6 @@ def make_ground():
     quad_mesh("ground_grid", quads, mat_grid, 0.002)
 
 
-STEP_MAT = lib.flat_material("step_green", GREEN)
-
-
-class Step:
-    def __init__(self, born, pos):
-        self.born = born
-        me = bpy.data.meshes.new("step")
-        ring = [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
-        me.from_pydata(
-            [(0, 0, 0)] + [(x, y, 0) for x, y in ring],
-            [],
-            [(0, i + 1, (i + 1) % 28 + 1) for i in range(28)],
-        )
-        me.materials.append(STEP_MAT)
-        self.obj = bpy.data.objects.new("step", me)
-        self.obj.location = (pos.x, pos.y, ground_z + 0.004)
-        self.obj.scale = (0.24, 0.13, 1)
-        scene.collection.objects.link(self.obj)
-
-    def update(self, t):
-        self.obj.hide_render = not (0 <= (t - self.born) / STEP_LIFE < 1)
-
-
-steps = []
-if GROUND:
-    make_ground()
-for n in LEGS:
-    for tl in events[n]:
-        if 0 <= tl <= t_end:
-            steps.append(Step(tl, plant(n, tl).copy()))
-
 leg_mat = bpy.data.materials["leg_depth_fade"]
 cull = [n for n in leg_mat.node_tree.nodes if n.bl_idname == "ShaderNodeMath"][0]
 cull_base = cull.inputs[1].default_value
@@ -260,7 +228,7 @@ def render_frame(idx, t, loc, pitch, yaw, sxy, sz, flap):
     beetle.rotation_euler = (D(pitch), 0, D(yaw))
     beetle.scale = (sxy, sxy, sz)
     for n in LEGS:
-        ang_state[n] = solve(n, mb, foot_target(n, t), ang_state[n])
+        ang_state[n] = [0.0, 0.0] if t >= t_end else solve(n, mb, foot_target(n, t), ang_state[n])
         ob[n].rotation_euler = (ang_state[n][0], ang_state[n][1], 0)
         if GROUND and n in HIDDEN_LEGS:
             ob[n].hide_render = True
@@ -269,8 +237,6 @@ def render_frame(idx, t, loc, pitch, yaw, sxy, sz, flap):
     ob["flap_right_pivot"].rotation_euler = (0, D(flap), 0)
     for n in ("flap_left_lines", "flap_right_lines"):
         ob[n].hide_render = flap > 4
-    for s in steps:
-        s.update(t)
     path = os.path.join(tmp, f"{idx:03d}.png")
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
@@ -298,7 +264,7 @@ def noise_field(seed, size):
     for _ in range(2):
         coarse = ndimage.gaussian_filter(rng.standard_normal((size, size)), 7, mode="wrap")
         fine = ndimage.gaussian_filter(rng.standard_normal((size, size)), 2.2, mode="wrap")
-        out.append(coarse / coarse.std() * 1.1 + fine / fine.std() * 0.4)
+        out.append(coarse / coarse.std() * 0.8 + fine / fine.std() * 0.3)
     return out
 
 
@@ -397,7 +363,7 @@ for L in letters:
 WX, WY = (res - TW) // 2, MODEL + (HEIGHT - MODEL) // 2 - TH // 2
 
 
-N_PARTS = 90
+N_PARTS = 30
 K = res / 480
 rng_p = np.random.default_rng(7)
 spawn_w = (
@@ -422,29 +388,54 @@ for li, L in enumerate(letters):
 TARGET = np.stack([tx, ty], axis=1).astype(float)
 LETTER_OF = np.array(tl_idx)
 NP = len(TARGET)
-GRAV = 0.5 * K
-ang_p = rng_p.uniform(-2.3, -0.85, NP)
-speed_p = rng_p.uniform(11, 19, NP) * K
-VEL = np.stack([speed_p * np.cos(ang_p), speed_p * np.sin(ang_p)], axis=1)
-D0 = rng_p.uniform(0, 9, NP)
-TB = rng_p.uniform(5, 8, NP)
-P1 = SPAWN + VEL * TB[:, None] + np.stack([0 * TB, 0.5 * GRAV * TB**2], axis=1)
-T1 = D0 + TB + LETTER_OF * LETTER_STEP * 1.5 + rng_p.uniform(0, 3, NP)
-DUR = rng_p.uniform(26, 38, NP)
-SIDE = np.where(P1[:, 0] < SPAWN[0], -1.0, 1.0)
-ORBIT = rng_p.uniform(0.5, 1.0, NP) * 150 * K
-C1 = P1 + np.stack([SIDE * ORBIT, -rng_p.uniform(10, 50, NP) * K], axis=1)
-C2 = np.stack(
-    [
-        (P1[:, 0] + TARGET[:, 0]) / 2 + SIDE * ORBIT * 0.8,
-        TARGET[:, 1] - rng_p.uniform(20, 70, NP) * K,
-    ],
-    axis=1,
-)
-AMP = rng_p.uniform(3, 7, NP) * K
+GRAV = 1.1 * K
+MASK_RAW = render_frame(999, t_end + OPEN, base_loc, 0.0, 0.0, 1.0, 1.0, 100.0)
+mask_canvas = np.zeros((HEIGHT, res), bool)
+sm = np.array(MASK_RAW.resize((MODEL, MODEL), Image.BILINEAR)).sum(axis=2) > 120
+x0 = (res - MODEL) // 2
+mask_canvas[:MODEL, x0 : x0 + MODEL] = sm
+mask_canvas = ndimage.binary_dilation(mask_canvas, iterations=max(2, int(9 * K)))
+GROUND_Y = float(np.nonzero(mask_canvas.any(axis=1))[0].max()) - 12 * K
+SAMPLE = np.arange(0, 120, 0.5)
+
+
+def hits_box(path):
+    xs = np.clip(np.round(path[:, 0]).astype(int), 0, res - 1)
+    ys = np.clip(np.round(path[:, 1]).astype(int), 0, HEIGHT - 1)
+    inside = mask_canvas[ys, xs]
+    first_out = np.argmax(~inside) if (~inside).any() else len(inside)
+    return inside[first_out:].any()
+
+
+VEL = np.zeros((NP, 2))
+LAND_T = np.zeros(NP)
+LAND = np.zeros((NP, 2))
+for k in range(NP):
+    gy = GROUND_Y + rng_p.uniform(-20, 30) * K
+    for _ in range(4000):
+        ang = rng_p.uniform(-math.pi + 0.1, -0.1)
+        spd = rng_p.uniform(9, 22) * K
+        v = np.array([spd * math.cos(ang), spd * math.sin(ang)])
+        t_land = (-v[1] + math.sqrt(v[1] ** 2 + 2 * GRAV * (gy - SPAWN[1]))) / GRAV
+        ts = SAMPLE[SAMPLE <= t_land]
+        path = SPAWN + v * ts[:, None] + np.stack([0 * ts, 0.5 * GRAV * ts**2], axis=1)
+        end = SPAWN + v * t_land + np.array([0, 0.5 * GRAV * t_land**2])
+        path = np.vstack([path, end])
+        if not hits_box(path) and 0 < end[0] < res:
+            break
+    VEL[k], LAND_T[k], LAND[k] = v, t_land, end
+D0 = rng_p.uniform(0, 1.5, NP)
+LAND_T = LAND_T + D0
+T1 = LAND_T + 3 + LETTER_OF * LETTER_STEP * 1.5 + rng_p.uniform(0, 4, NP)
+DUR = rng_p.uniform(30, 44, NP)
+SIDE = np.where(TARGET[:, 0] < LAND[:, 0], -1.0, 1.0)
+ORBIT = rng_p.uniform(0.2, 0.6, NP) * 120 * K
+C1 = LAND + np.stack([SIDE * ORBIT, rng_p.uniform(10, 40, NP) * K], axis=1)
+C2 = np.stack([(LAND[:, 0] + TARGET[:, 0]) / 2 - SIDE * ORBIT * 0.5, TARGET[:, 1] - 40 * K], axis=1)
+AMP = rng_p.uniform(3, 6, NP) * K
 PHASE = rng_p.uniform(0, 6.28, NP)
-PULSES = rng_p.integers(3, 5, NP)
-PULSE_DEPTH = rng_p.uniform(0.7, 0.95, NP)
+PULSES = rng_p.integers(4, 7, NP)
+PULSE_DEPTH = rng_p.uniform(0.9, 0.98, NP)
 RADIUS = rng_p.uniform(4.0, 6.0, NP) * K
 T_DONE = np.array([(T1 + DUR)[LETTER_OF == li].max() for li in range(len(letters))])
 TAU_END = float(T_DONE.max()) + 6
@@ -452,31 +443,46 @@ TAU_END = float(T_DONE.max()) + 6
 
 def swarm(tau):
     s = tau - D0
-    ball = np.clip(s, 0, TB)
+    ball = np.clip(s, 0, LAND_T - D0)
     p_ball = SPAWN + VEL * ball[:, None] + np.stack([0 * ball, 0.5 * GRAV * ball**2], axis=1)
-    p_ball = p_ball + np.stack([np.sin(tau * 1.3 + PHASE), np.cos(tau * 1.1 + PHASE)], axis=1) * K
     u = np.clip((tau - T1) / DUR, 0, 1)
     w = 2 * np.pi * PULSES
     su = u + PULSE_DEPTH * np.sin(w * u) / w
     a, b = ((1 - su) ** 3)[:, None], (3 * (1 - su) ** 2 * su)[:, None]
     c, d = (3 * (1 - su) * su**2)[:, None], (su**3)[:, None]
-    bez = a * P1 + b * C1 + c * C2 + d * TARGET
+    bez = a * LAND + b * C1 + c * C2 + d * TARGET
     tang = (
-        3 * ((1 - su) ** 2)[:, None] * (C1 - P1)
+        3 * ((1 - su) ** 2)[:, None] * (C1 - LAND)
         + 6 * ((1 - su) * su)[:, None] * (C2 - C1)
         + 3 * (su**2)[:, None] * (TARGET - C2)
     )
     tang /= np.linalg.norm(tang, axis=1, keepdims=True) + 1e-9
     side = np.stack([-tang[:, 1], tang[:, 0]], axis=1)
-    wob = (AMP * np.sin(tau * 1.1 + PHASE) * (1 - su))[:, None]
+    wob = (AMP * np.sin(tau * 1.1 + PHASE) * (1 - su) * (u > 0))[:, None]
     pos = np.where((tau >= T1)[:, None], bez + side * wob, p_ball)
     q = np.array([smooth(min(1.0, max(0.0, (tau - T_DONE[li]) / 5))) for li in range(len(letters))])
     rad = RADIUS * (1 - q[LETTER_OF])
     return pos, rad, s >= 0, q
 
 
+prev = {"raw": None, "out": None}
+
+
+def stable_warp(raw, state, shift):
+    cur = np.array(raw)
+    new = np.array(warp(raw, state, shift))
+    if prev["raw"] is None:
+        out = new
+    else:
+        moved = np.abs(cur.astype(int) - prev["raw"].astype(int)).max(axis=2) > 24
+        moved = ndimage.binary_dilation(moved, iterations=5)
+        out = np.where(moved[..., None], new, prev["out"])
+    prev["raw"], prev["out"] = cur, out
+    return Image.fromarray(out.astype(np.uint8))
+
+
 def compose(raw, state, tau, shift):
-    shot = warp(raw, state, shift) if ROUGH else raw
+    shot = stable_warp(raw, state, shift) if ROUGH else raw
     shot = shot.resize((MODEL, MODEL), Image.LANCZOS)
     canvas = Image.new("RGBA", (res, HEIGHT), (0, 0, 0, 255))
     canvas.paste(shot, ((res - MODEL) // 2, 0))
@@ -490,11 +496,12 @@ def compose(raw, state, tau, shift):
                     (2 * (x - r), 2 * (y - r), 2 * (x + r), 2 * (y + r)), fill=GREEN + (255,)
                 )
         canvas.alpha_composite(layer.resize((res, HEIGHT), Image.LANCZOS))
-    for L, p in zip(letters, q, strict=True):
+    for li, (L, p) in enumerate(zip(letters, q, strict=True)):
         if p <= 0:
             continue
         reveal = np.clip((p * 1.1 - L["sgrid"]) / 0.1, 0, 1)
-        a = (np.array(L["masks"][state], dtype=float) * reveal).astype(np.uint8)
+        ls = li % STATES if p >= 1 else state
+        a = (np.array(L["masks"][ls], dtype=float) * reveal).astype(np.uint8)
         layer = Image.new("RGBA", (TW, TH), GREEN + (255,))
         layer.putalpha(Image.fromarray(a))
         canvas.alpha_composite(layer, (WX, WY))
