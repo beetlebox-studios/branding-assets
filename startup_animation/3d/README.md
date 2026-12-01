@@ -1,4 +1,4 @@
-# gamecube
+# 3d
 
 3D startup logo for 3D games. `fade` is the 2D one.
 
@@ -13,7 +13,7 @@ Preview gif: three 0.3s beats at 50fps, then a 1.2s hold. The beetle walks in ov
 
 Animation: swing `flap_left_pivot` and `flap_right_pivot` open, shake `beetle` by yaw and pitch, flood the screen green.
 
-Preview gif: `source/run.sh anim.py beetlebox.blend gamecube.gif 480 24` (Blender 5 or newer, or `bpy` on Python 3.11; set `BLENDER` to the binary, the Steam copy is the default) renders flaps open, a small shake, then the wordmark from `logo/bbtextpng.png`, recolored to the model green, popping in under the model, scaled so its stroke matches the beetle stroke, with a 0.3s hold before the flaps open. The gif is generated, not committed.
+Preview gif: `source/run.sh anim.py beetlebox.blend startup.gif 480 24` (Blender 5 or newer, or `bpy` on Python 3.11; set `BLENDER` to the binary, the Steam copy is the default) renders flaps open, a small shake, then the wordmark from `logo/bbtextpng.png`, recolored to the model green, popping in under the model, scaled so its stroke matches the beetle stroke, with a 0.3s hold before the flaps open. The gif is generated, not committed.
 
 Rebuild: `pip install bpy trimesh shapely manifold3d svgpathtools scipy numpy`, then `python3 source/fit.py`, `python3 source/build.py logo.svg out`, `python3 source/render.py out/beetlebox.blend out '{"matched":{}}' 960 96`.
 
