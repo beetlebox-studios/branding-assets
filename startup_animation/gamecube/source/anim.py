@@ -33,7 +33,7 @@ BEETLE_STROKE = 20.0
 STATES = 3
 WALK, GAIT, DECEL = 15, 5.0, 3.0
 SPHERE_R, START_DEG = 8.0, 75.0
-TRAIL, TAIL_TAPER, TAIL_MIN_AREA = 4.0, 22.0, 150
+TRAIL, TAIL_TAPER, TAIL_MIN_AREA, DOT_AREA = 2.0, 22.0, 150, 150
 LIFT, BOB, FOOT_R = 0.16, 0.03, 0.10
 SQUASH_AT, POP_AT, OPEN = 0, 2, 15
 DELAY_MS = 300
@@ -511,19 +511,37 @@ def tail(img, trail):
         core = (depth > f * TAIL_TAPER).astype(np.uint8)
         moved = ndimage.shift(core, (-trail[1] * TRAIL * f, -trail[0] * TRAIL * f), order=0)
         mask |= moved > 0
-    mask = ndimage.binary_opening(mask & ~solid, iterations=2)
+    mask = ndimage.binary_closing(mask | solid, iterations=6)
+    mask = ndimage.binary_fill_holes(np.pad(mask, pad, mode="edge"))[pad:-pad, pad:-pad]
+    mask = ndimage.gaussian_filter(mask.astype(float), 3.0) > 0.5
+    mask &= ~solid
     lab, n = ndimage.label(mask)
     if n:
         sizes = ndimage.sum(mask, lab, range(1, n + 1))
         mask = np.isin(lab, [i + 1 for i, a in enumerate(sizes) if a >= TAIL_MIN_AREA])
     arr[mask] = GREEN
+    filled = ndimage.binary_closing(arr[..., 1] > 120, iterations=3)
+    near = ndimage.binary_dilation(mask, iterations=6)
+    arr[filled & near] = GREEN
+    return Image.fromarray(arr)
+
+
+def clean_dots(img):
+    arr = np.array(img)
+    dark = arr.max(axis=2) < 90
+    lab, n = ndimage.label(dark)
+    if n:
+        sizes = ndimage.sum(dark, lab, range(1, n + 1))
+        small = np.isin(lab, [i + 1 for i, a in enumerate(sizes) if a < DOT_AREA])
+        small &= ndimage.binary_dilation(arr[..., 1] > 120, iterations=2)
+        arr[small] = GREEN
     return Image.fromarray(arr)
 
 
 def compose(raw, state, tau, shift, trail=None):
     shot = stable_warp(raw, state, shift) if ROUGH else raw
     if trail is not None:
-        shot = tail(shot, trail)
+        shot = clean_dots(tail(shot, trail))
     shot = shot.resize((MODEL, MODEL), Image.LANCZOS)
     canvas = Image.new("RGBA", (res, HEIGHT), (0, 0, 0, 255))
     canvas.paste(shot, ((res - MODEL) // 2, 0))
