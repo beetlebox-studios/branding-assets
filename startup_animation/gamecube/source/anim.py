@@ -22,6 +22,7 @@ WORDMARK = (
 )
 ROUGH = os.environ.get("ROUGHEN", "1") == "1"
 GROUND = os.environ.get("GROUND", "0") == "1"
+TAIL = os.environ.get("TAIL", "0") == "1"
 
 FPS = 50
 FRAME_MS = int(1000 / FPS)
@@ -31,7 +32,7 @@ MODEL = int(res * 0.92)
 GREEN = (0xA2, 0xEB, 0x44)
 BEETLE_STROKE = 20.0
 STATES = 3
-WALK, GAIT, DECEL = 15, 5.0, 3.0
+WALK, GAIT, DECEL = 21, 5.0, 3.0
 SPHERE_R, START_DEG = 8.0, 75.0
 TRAIL, TAIL_TAPER, TAIL_MIN_AREA, DOT_AREA = 2.0, 22.0, 150, 150
 LIFT, BOB, FOOT_R = 0.16, 0.03, 0.10
@@ -540,7 +541,7 @@ def clean_dots(img):
 
 def compose(raw, state, tau, shift, trail=None):
     shot = stable_warp(raw, state, shift) if ROUGH else raw
-    if trail is not None:
+    if TAIL and trail is not None:
         shot = clean_dots(tail(shot, trail))
     shot = shot.resize((MODEL, MODEL), Image.LANCZOS)
     canvas = Image.new("RGBA", (res, HEIGHT), (0, 0, 0, 255))
