@@ -12,6 +12,9 @@ const SECTIONS = [
   { title: 'Startup', dirs: ['logo', 'startup_animation'], cols: 5, width: 160 },
   { title: 'Previews', dirs: ['preview_gifs'], cols: 4, width: 220 },
   { title: 'Covers', dirs: ['project_thumbnails'], cols: 4, width: 220 },
+  { title: 'Logos', dirs: ['logos'], cols: 5, width: 160 },
+  { title: 'Favicons', dirs: ['favicons'], cols: 5, width: 96 },
+  { title: 'Screenshots', dirs: ['screenshots'], cols: 4, width: 220 },
 ];
 
 function walk(dir) {
