@@ -9,16 +9,16 @@ from PIL import Image, ImageChops, ImageDraw
 from scipy import ndimage
 from skimage import measure
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib
 
-blend, out_gif = sys.argv[1], sys.argv[2]
-res = int(sys.argv[3]) if len(sys.argv) > 3 else 480
-samples = int(sys.argv[4]) if len(sys.argv) > 4 else 24
 HERE = os.path.dirname(os.path.abspath(__file__))
+ARGS = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
+blend, out_gif = ARGS[0], ARGS[1]
+res = int(ARGS[2]) if len(ARGS) > 2 else 480
+samples = int(ARGS[3]) if len(ARGS) > 3 else 24
 WORDMARK = (
-    sys.argv[5]
-    if len(sys.argv) > 5
-    else os.path.join(HERE, "..", "..", "..", "logo", "bbtextpng.png")
+    ARGS[4] if len(ARGS) > 4 else os.path.join(HERE, "..", "..", "..", "logo", "bbtextpng.png")
 )
 ROUGH = os.environ.get("ROUGHEN", "1") == "1"
 GROUND = os.environ.get("GROUND", "0") == "1"
@@ -31,7 +31,9 @@ MODEL = int(res * 0.92)
 GREEN = (0xA2, 0xEB, 0x44)
 BEETLE_STROKE = 20.0
 STATES = 3
-WALK, GAIT, DECEL, SCREEN_PX = 15, 5.0, 3.0, 720.0
+WALK, GAIT, DECEL = 15, 5.0, 3.0
+SPHERE_R, START_DEG = 8.0, 75.0
+TRAIL, TRAIL_SOFT, TRAIL_MIN_AREA = 2.8, 6.0, 60
 LIFT, BOB, FOOT_R = 0.16, 0.03, 0.10
 SQUASH_AT, POP_AT, OPEN = 0, 2, 15
 DELAY_MS = 300
@@ -73,12 +75,19 @@ f0 = {n: Vector(ob[n].matrix_world @ foot_local[n]) for n in LEGS}
 ground_z = min(v.z for v in f0.values()) - FOOT_R
 
 cam_inv = cam.matrix_world.to_3x3().inverted()
-back = Vector((0, 1, 0))
-vb = cam_inv @ back
-dist = SCREEN_PX / 100.0 / math.hypot(vb.x, vb.y)
+C = Vector((base_loc.x, base_loc.y, ground_z - SPHERE_R))
+dist = SPHERE_R * D(START_DEG)
 t_end = WALK - 1
 t_cruise = t_end - DECEL
 v0 = dist / (t_cruise + DECEL / 2)
+
+
+def spin(p, arc):
+    return C + Matrix.Rotation(-arc / SPHERE_R, 3, "X") @ (p - C)
+
+
+def normal(arc):
+    return Matrix.Rotation(-arc / SPHERE_R, 3, "X") @ Vector((0, 0, 1))
 
 
 def remaining(t):
@@ -109,10 +118,12 @@ for n in LEGS:
     events[n] = sorted(times)
 
 
+def arc_at(tl):
+    return 0.0 if tl > t_end - GAIT else remaining(tl + GAIT / 4)
+
+
 def plant(n, tl):
-    if tl > t_end - GAIT:
-        return Vector(f0[n])
-    return f0[n] + back * remaining(tl + GAIT / 4)
+    return spin(f0[n], arc_at(tl))
 
 
 def foot_target(n, t):
@@ -126,10 +137,8 @@ def foot_target(n, t):
     if t <= stance_end:
         return plant(n, ev[i])
     s = (t - stance_end) / (ev[i + 1] - stance_end)
-    a, b = plant(n, ev[i]), plant(n, ev[i + 1])
-    p = a.lerp(b, smooth(s))
-    p.z += LIFT * math.sin(math.pi * s)
-    return p
+    arc = arc_at(ev[i]) + (arc_at(ev[i + 1]) - arc_at(ev[i])) * smooth(s)
+    return spin(f0[n], arc) + normal(arc) * (LIFT * math.sin(math.pi * s))
 
 
 def beetle_matrix(loc, pitch, yaw, sxy, sz):
@@ -186,33 +195,24 @@ def open_pose(j):
 
 
 def make_ground():
-    z = ground_z
     mat_fill = lib.flat_material("ground_fill", GROUND_FILL)
     mat_grid = lib.flat_material("ground_grid", GRID_COL)
+    bpy.ops.mesh.primitive_uv_sphere_add(
+        radius=SPHERE_R, location=C, segments=96, ring_count=48
+    )
+    fill = bpy.context.active_object
+    fill.data.materials.append(mat_fill)
+    bpy.ops.mesh.primitive_uv_sphere_add(
+        radius=SPHERE_R + 0.002, location=C, segments=48, ring_count=24
+    )
+    grid = bpy.context.active_object
+    grid.data.materials.append(mat_grid)
+    wire = grid.modifiers.new("wire", "WIREFRAME")
+    wire.thickness = 0.1
 
-    def quad_mesh(name, quads, mat, dz):
-        verts, faces = [], []
-        for q in quads:
-            base = len(verts)
-            verts += [(x, y, z + dz) for x, y in q]
-            faces.append((base, base + 1, base + 2, base + 3))
-        me = bpy.data.meshes.new(name)
-        me.from_pydata(verts, [], faces)
-        o = bpy.data.objects.new(name, me)
-        o.data.materials.append(mat)
-        scene.collection.objects.link(o)
-        return o
 
-    big = 40.0
-    quad_mesh("ground", [[(-big, -big), (big, -big), (big, big), (-big, big)]], mat_fill, 0.0)
-    w, step, span = 0.05, 1.0, 20
-    quads = []
-    for k in range(-span, span + 1):
-        c = k * step
-        quads.append([(c - w, -big), (c + w, -big), (c + w, big), (c - w, big)])
-        quads.append([(-big, c - w), (big, c - w), (big, c + w), (-big, c + w)])
-    quad_mesh("ground_grid", quads, mat_grid, 0.002)
-
+if GROUND:
+    make_ground()
 
 leg_mat = bpy.data.materials["leg_depth_fade"]
 cull = [n for n in leg_mat.node_tree.nodes if n.bl_idname == "ShaderNodeMath"][0]
@@ -243,14 +243,25 @@ def render_frame(idx, t, loc, pitch, yaw, sxy, sz, flap):
     return Image.open(path).convert("RGB").crop(CROP)
 
 
+def walk_pose(t):
+    arc = remaining(t)
+    bob = BOB * speed(t) * math.cos(2 * math.pi * 2 * t / GAIT)
+    loc = spin(base_loc, arc) + normal(arc) * bob
+    return loc, -math.degrees(arc / SPHERE_R)
+
+
+def screen_px(loc):
+    off = cam_inv @ (loc - base_loc)
+    return np.array([off.x * 100, -off.y * 100])
+
+
 def walk_frame(i):
     t = float(i)
-    loc = base_loc + back * remaining(t)
-    bob = BOB * speed(t) * math.cos(2 * math.pi * 2 * t / GAIT)
-    loc = loc + Vector((0, 0, bob))
+    loc, pitch = walk_pose(t)
     off = cam_inv @ (loc - base_loc)
     shift = (round(-off.y * 100), round(off.x * 100))
-    return render_frame(i, t, loc, 0.0, 0.0, 1.0, 1.0, 0.0), shift
+    trail = screen_px(walk_pose(t)[0]) - screen_px(walk_pose(t - 1)[0])
+    return render_frame(i, t, loc, pitch, 0.0, 1.0, 1.0, 0.0), shift, trail
 
 
 def open_frame(j):
@@ -482,8 +493,46 @@ def stable_warp(raw, state, shift):
     return Image.fromarray(out.astype(np.uint8))
 
 
-def compose(raw, state, tau, shift):
+def smoothstep(x, lo, hi):
+    u = np.clip((x - lo) / (hi - lo), 0, 1)
+    return u * u * (3 - 2 * u)
+
+
+def comet(img, trail):
+    arr = np.array(img, dtype=float)
+    length = float(np.hypot(*trail)) * TRAIL
+    if length < 2:
+        return img
+    body = smoothstep(arr[..., 1] - arr[..., 0] * 0.5, 40, 120)
+    steps = max(4, int(length / 3))
+    acc = np.zeros_like(body)
+    for k in range(1, steps + 1):
+        f = k / steps
+        moved = ndimage.shift(body, (-trail[1] * TRAIL * f, -trail[0] * TRAIL * f), order=1)
+        acc = np.maximum(acc, moved * (1 - f) ** 1.7)
+    soft = ndimage.gaussian_filter(acc, TRAIL_SOFT * (0.6 + 0.4 * min(1.0, length / 80)))
+    soft = ndimage.gaussian_filter(smoothstep(soft, 0.12, 0.7) * soft.clip(0, 1), 2.0)
+    lab, n = ndimage.label(soft > 0.04)
+    if n:
+        sizes = ndimage.sum(soft > 0.04, lab, range(1, n + 1))
+        keep = np.isin(lab, [i + 1 for i, a in enumerate(sizes) if a >= TRAIL_MIN_AREA])
+        soft = soft * ndimage.gaussian_filter(keep.astype(float), 3.0)
+    pad = 40
+    solid = np.pad(body > 0.3, pad, mode="edge")
+    solid = ndimage.binary_fill_holes(ndimage.binary_closing(solid, iterations=4))
+    solid = solid[pad:-pad, pad:-pad]
+    behind = 1 - ndimage.gaussian_filter(solid.astype(float), 1.5)
+    alpha = np.clip((soft * behind - 0.08) / 0.92, 0, 1)[..., None]
+    glow = np.array(GREEN, dtype=float)
+    tail = arr * (1 - alpha) + glow * alpha
+    out = np.maximum(arr, tail)
+    return Image.fromarray(out.round().astype(np.uint8))
+
+
+def compose(raw, state, tau, shift, trail=None):
     shot = stable_warp(raw, state, shift) if ROUGH else raw
+    if trail is not None:
+        shot = comet(shot, trail)
     shot = shot.resize((MODEL, MODEL), Image.LANCZOS)
     canvas = Image.new("RGBA", (res, HEIGHT), (0, 0, 0, 255))
     canvas.paste(shot, ((res - MODEL) // 2, 0))
@@ -513,16 +562,16 @@ frames, durations = [], []
 counter = 0
 
 
-def add(raw, ms, tau=-99.0, shift=(0, 0)):
+def add(raw, ms, tau=-99.0, shift=(0, 0), trail=None):
     global counter
-    frames.append(compose(raw, (counter // 2) % STATES, tau, shift))
+    frames.append(compose(raw, (counter // 2) % STATES, tau, shift, trail))
     durations.append(ms)
     counter += 1
 
 
 for i in range(WALK):
-    raw, shift = walk_frame(i)
-    add(raw, IDLE_MS if i == WALK - 1 else FRAME_MS, shift=shift)
+    raw, shift, trail = walk_frame(i)
+    add(raw, IDLE_MS if i == WALK - 1 else FRAME_MS, shift=shift, trail=trail)
 for j in range(OPEN):
     raw = open_frame(j)
     add(raw, FRAME_MS, tau=j - POP_AT)
@@ -534,9 +583,11 @@ for _ in range(HOLD):
     add(raw, FRAME_MS, tau=TAU_END)
 durations[-1] = FINAL_MS
 
-sheet = Image.new("RGB", (res * 2, HEIGHT))
+sheet = Image.new("RGB", (res * 4, HEIGHT))
 sheet.paste(frames[WALK - 1], (0, 0))
 sheet.paste(frames[-1], (res, 0))
+sheet.paste(frames[WALK // 2], (res * 2, 0))
+sheet.paste(frames[WALK // 3], (res * 3, 0))
 pal = sheet.quantize(colors=64, method=Image.Quantize.MEDIANCUT)
 out = [fr.quantize(palette=pal, dither=Image.Dither.NONE) for fr in frames]
 out[0].save(out_gif, save_all=True, append_images=out[1:], duration=durations, loop=0, disposal=1)
