@@ -33,7 +33,7 @@ BEETLE_STROKE = 20.0
 STATES = 3
 WALK, GAIT, DECEL = 15, 5.0, 3.0
 SPHERE_R, START_DEG = 8.0, 75.0
-TRAIL, TRAIL_SOFT, TRAIL_MIN_AREA = 2.8, 6.0, 60
+TRAIL, TAIL_TAPER, TAIL_MIN_AREA = 4.0, 22.0, 150
 LIFT, BOB, FOOT_R = 0.16, 0.03, 0.10
 SQUASH_AT, POP_AT, OPEN = 0, 2, 15
 DELAY_MS = 300
@@ -493,46 +493,37 @@ def stable_warp(raw, state, shift):
     return Image.fromarray(out.astype(np.uint8))
 
 
-def smoothstep(x, lo, hi):
-    u = np.clip((x - lo) / (hi - lo), 0, 1)
-    return u * u * (3 - 2 * u)
-
-
-def comet(img, trail):
-    arr = np.array(img, dtype=float)
+def tail(img, trail):
+    arr = np.array(img)
     length = float(np.hypot(*trail)) * TRAIL
-    if length < 2:
+    if length < 4:
         return img
-    body = smoothstep(arr[..., 1] - arr[..., 0] * 0.5, 40, 120)
-    steps = max(4, int(length / 3))
-    acc = np.zeros_like(body)
-    for k in range(1, steps + 1):
-        f = k / steps
-        moved = ndimage.shift(body, (-trail[1] * TRAIL * f, -trail[0] * TRAIL * f), order=1)
-        acc = np.maximum(acc, moved * (1 - f) ** 1.7)
-    soft = ndimage.gaussian_filter(acc, TRAIL_SOFT * (0.6 + 0.4 * min(1.0, length / 80)))
-    soft = ndimage.gaussian_filter(smoothstep(soft, 0.12, 0.7) * soft.clip(0, 1), 2.0)
-    lab, n = ndimage.label(soft > 0.04)
-    if n:
-        sizes = ndimage.sum(soft > 0.04, lab, range(1, n + 1))
-        keep = np.isin(lab, [i + 1 for i, a in enumerate(sizes) if a >= TRAIL_MIN_AREA])
-        soft = soft * ndimage.gaussian_filter(keep.astype(float), 3.0)
+    lit = arr[..., 1].astype(int) - arr[..., 0] // 2 > 80
     pad = 40
-    solid = np.pad(body > 0.3, pad, mode="edge")
+    solid = np.pad(lit, pad, mode="edge")
     solid = ndimage.binary_fill_holes(ndimage.binary_closing(solid, iterations=4))
     solid = solid[pad:-pad, pad:-pad]
-    behind = 1 - ndimage.gaussian_filter(solid.astype(float), 1.5)
-    alpha = np.clip((soft * behind - 0.08) / 0.92, 0, 1)[..., None]
-    glow = np.array(GREEN, dtype=float)
-    tail = arr * (1 - alpha) + glow * alpha
-    out = np.maximum(arr, tail)
-    return Image.fromarray(out.round().astype(np.uint8))
+    depth = ndimage.distance_transform_edt(solid)
+    steps = max(6, int(length / 3))
+    mask = np.zeros(solid.shape, bool)
+    for k in range(1, steps + 1):
+        f = k / steps
+        core = (depth > f * TAIL_TAPER).astype(np.uint8)
+        moved = ndimage.shift(core, (-trail[1] * TRAIL * f, -trail[0] * TRAIL * f), order=0)
+        mask |= moved > 0
+    mask = ndimage.binary_opening(mask & ~solid, iterations=2)
+    lab, n = ndimage.label(mask)
+    if n:
+        sizes = ndimage.sum(mask, lab, range(1, n + 1))
+        mask = np.isin(lab, [i + 1 for i, a in enumerate(sizes) if a >= TAIL_MIN_AREA])
+    arr[mask] = GREEN
+    return Image.fromarray(arr)
 
 
 def compose(raw, state, tau, shift, trail=None):
     shot = stable_warp(raw, state, shift) if ROUGH else raw
     if trail is not None:
-        shot = comet(shot, trail)
+        shot = tail(shot, trail)
     shot = shot.resize((MODEL, MODEL), Image.LANCZOS)
     canvas = Image.new("RGBA", (res, HEIGHT), (0, 0, 0, 255))
     canvas.paste(shot, ((res - MODEL) // 2, 0))
@@ -583,11 +574,9 @@ for _ in range(HOLD):
     add(raw, FRAME_MS, tau=TAU_END)
 durations[-1] = FINAL_MS
 
-sheet = Image.new("RGB", (res * 4, HEIGHT))
+sheet = Image.new("RGB", (res * 2, HEIGHT))
 sheet.paste(frames[WALK - 1], (0, 0))
 sheet.paste(frames[-1], (res, 0))
-sheet.paste(frames[WALK // 2], (res * 2, 0))
-sheet.paste(frames[WALK // 3], (res * 3, 0))
 pal = sheet.quantize(colors=64, method=Image.Quantize.MEDIANCUT)
 out = [fr.quantize(palette=pal, dither=Image.Dither.NONE) for fr in frames]
 out[0].save(out_gif, save_all=True, append_images=out[1:], duration=durations, loop=0, disposal=1)

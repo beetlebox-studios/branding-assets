@@ -8,6 +8,9 @@ case "$script" in /*) ;; *) script="$here/$script" ;; esac
 if python3 -c "import bpy" 2>/dev/null; then
   exec python3 "$script" "$@"
 fi
-blender="${BLENDER:-$HOME/.local/opt/blender-5.0.1/blender}"
+steam="$HOME/snap/steam/common/.local/share/Steam/steamapps/common/Blender/blender"
+blender="${BLENDER:-$steam}"
+deps="${BLENDER_DEPS:-$HOME/.local/opt/blender-pydeps}"
+[ -d "$deps" ] && export PYTHONPATH="$deps${PYTHONPATH:+:$PYTHONPATH}"
 [ -x "$blender" ] || blender=blender
-exec "$blender" --background --python "$script" -- "$@"
+exec "$blender" --background --python-use-system-env --python "$script" -- "$@"
