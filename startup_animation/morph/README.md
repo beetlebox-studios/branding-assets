@@ -10,4 +10,4 @@ Unity's trademark guidelines say the logos may not be altered, recolored or anim
 
 Export: [../exports/morph.gif](../exports/morph.gif)
 
-Version: 0.9.0
+Version: 0.10.0

@@ -18,4 +18,4 @@ Rebuild: `pip install bpy trimesh shapely manifold3d svgpathtools scipy numpy`, 
 
 Export: [../exports/3d.gif](../exports/3d.gif)
 
-Version: 0.9.0
+Version: 0.10.0

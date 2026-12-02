@@ -12,4 +12,4 @@ Cube mock for the morph: `source/fit_cube.py assets/unity_logo_white.png cube_fi
 
 Export: [../exports/unity.gif](../exports/unity.gif)
 
-Version: 0.9.0
+Version: 0.10.0
