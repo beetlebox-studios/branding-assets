@@ -233,7 +233,14 @@ dv = np.abs((((body.vertices[:, None, :] - cc[None]) * cn[None]).sum(-1)).max(ax
 onc = dv[body.faces].max(axis=1) < 0.05
 upf = (body.face_normals @ (-ey)) > 0.6
 body_mat = np.where(onc | upf, 1, 0)
-print("body faces", len(body.faces), "black", int(body_mat.sum()))
+print(
+    "body faces",
+    len(body.faces),
+    "black",
+    int((body_mat == 1).sum()),
+    "green",
+    int((body_mat == 2).sum()),
+)
 
 flapL2 = poly_pts(2)
 flapR2 = poly_pts(3)
@@ -404,6 +411,45 @@ for name, m in {"flap_left": flapL, "flap_right": flapR}.items():
     scene.collection.objects.link(piv)
     add(name, m, [M_flat], parent=piv, origin=hinge[name])
     add(name + "_lines", lines[name], [M_inner], parent=piv, origin=hinge[name])
+    x0, x1 = (0, W / 2 - RAD) if name == "flap_left" else (W / 2 + RAD, W)
+    xa, xb = x0 - RAD, x1 + RAD
+    za, zb = Z0 - RAD, D + RAD
+    rim_parts = []
+    for rx0, rx1, rz0, rz1 in (
+        (xa, x0 + RAD, za, zb),
+        (x1 - RAD, xb, za, zb),
+        (xa, xb, za, Z0 + RAD),
+        (xa, xb, D - RAD, zb),
+    ):
+        plate = trimesh.creation.box(extents=[rx1 - rx0, 0.8, rz1 - rz0])
+        plate.apply_translation([(rx0 + rx1) / 2, FLAP_Y, (rz0 + rz1) / 2])
+        rim_parts.append(plate)
+    fill = trimesh.creation.box(extents=[xb - xa, 0.4, zb - za])
+    fill.apply_translation([(xa + xb) / 2, FLAP_Y, (za + zb) / 2])
+    fo = add(name + "_fill", fill, [M_inner], parent=piv, origin=hinge[name])
+    fo.hide_render = True
+    fo.hide_viewport = True
+    rim = add(
+        name + "_rim",
+        trimesh.util.concatenate(rim_parts),
+        [M_flat],
+        parent=piv,
+        origin=hinge[name],
+    )
+    rim.hide_render = True
+    rim.hide_viewport = True
+crease_top = cav[6] + (TLb3 - cav[6]) * np.array([0, 1, 0])
+flat_y = np.array([0, 1, 0.0])
+wall_top_l = cav[6] + (TLb3 - cav[6]) * flat_y
+wall_top_r = cav[4] + (TRb3 - cav[4]) * flat_y
+wall = np.array([wall_top_l, wall_top_r, cav[5], cav[7]])
+wall_mesh = trimesh.convex.convex_hull(np.vstack([wall, wall - 0.3 * ez]))
+add("interior_back", wall_mesh, [M_flat])
+for k, vv in {
+    "interior_crease": np.array([crease_top, cav[7]]),
+    "interior_floor": np.array([cav[7], cav[5]]),
+}.items():
+    add(k, tube(vv, RR), [M_flat])
 for k, vv in rails.items():
     add(k, tube(rdp(vv, 0.1), RR), [M_flat])
 for k, vv in legs.items():

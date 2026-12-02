@@ -4,9 +4,11 @@ import sys
 
 import bpy
 import numpy as np
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Euler, Matrix, Vector
 from PIL import Image, ImageChops, ImageDraw
 from scipy import ndimage
+from scipy.spatial import ConvexHull
 from skimage import measure
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -24,21 +26,21 @@ ROUGH = os.environ.get("ROUGHEN", "1") == "1"
 GROUND = os.environ.get("GROUND", "0") == "1"
 TAIL = os.environ.get("TAIL", "0") == "1"
 
-FPS = 50
+FPS = 25
 FRAME_MS = int(1000 / FPS)
 CROP = (130, 90, 830, 790)
-HEIGHT = int(res * 1.18)
-MODEL = int(res * 0.92)
+HEIGHT = res
+MODEL = int(res * 0.78)
 GREEN = (0xA2, 0xEB, 0x44)
 BEETLE_STROKE = 20.0
 STATES = 3
-WALK, GAIT, DECEL = 21, 5.0, 3.0
+WALK, GAIT, DECEL = 52, 6.0, 6.0
 SPHERE_R, START_DEG = 8.0, 75.0
 TRAIL, TAIL_TAPER, TAIL_MIN_AREA, DOT_AREA = 2.0, 22.0, 150, 150
 LIFT, BOB, FOOT_R = 0.16, 0.03, 0.10
-SQUASH_AT, POP_AT, OPEN = 0, 2, 15
+SQUASH_AT, POP_AT, OPEN = 0, 3, 37
 DELAY_MS = 300
-IDLE_MS = FRAME_MS
+IDLE_MS = DELAY_MS - FRAME_MS * (POP_AT - SQUASH_AT)
 LETTER_FRAMES, LETTER_STEP, HOLD, FINAL_MS = 3, 2, 3, 1200
 GROUND_FILL, GRID_COL, SHADOW_COL = (0x1E, 0x33, 0x12), (0x45, 0x78, 0x22), (0x04, 0x07, 0x02)
 LEGS = (
@@ -186,7 +188,7 @@ def open_pose(j):
     if j >= POP_AT:
         k = (j - POP_AT) * 25 / FPS
         t = (j - POP_AT) / FPS
-        flap = 100.0 * (1 - math.exp(-12 * t) * math.cos(15 * t))
+        flap = 100.0 * (1 - math.exp(-9 * t) * math.cos(15 * t))
         decay = math.exp(-0.32 * k)
         yaw = 3.5 * math.sin(k * 1.7) * decay
         pitch = 1.4 * math.sin(k * 2.3 + 1.0) * decay
@@ -223,7 +225,26 @@ CULL_SIGN = -1.0
 ang_state = {n: [0.0, 0.0] for n in LEGS}
 
 
-def render_frame(idx, t, loc, pitch, yaw, sxy, sz, flap):
+def eye_mask():
+    bpy.context.view_layer.update()
+    m = Image.new("L", (960, 960), 0)
+    dr = ImageDraw.Draw(m)
+    for n in ("eye_left", "eye_right"):
+        o = ob[n]
+        pts = np.array(
+            [
+                (p.x * 960, (1 - p.y) * 960)
+                for p in (
+                    world_to_camera_view(scene, cam, o.matrix_world @ v.co) for v in o.data.vertices
+                )
+            ]
+        )
+        hull = pts[ConvexHull(pts).vertices]
+        dr.polygon([tuple(p) for p in hull], fill=255)
+    return np.array(m.crop(CROP)) > 0
+
+
+def render_frame(idx, t, loc, pitch, yaw, sxy, sz, flap, solid=False):
     mb = beetle_matrix(loc, pitch, yaw, sxy, sz)
     beetle.location = loc
     beetle.rotation_euler = (D(pitch), 0, D(yaw))
@@ -238,10 +259,17 @@ def render_frame(idx, t, loc, pitch, yaw, sxy, sz, flap):
     ob["flap_right_pivot"].rotation_euler = (0, D(flap), 0)
     for n in ("flap_left_lines", "flap_right_lines"):
         ob[n].hide_render = flap > 4
+    for n in ("flap_left", "flap_right"):
+        opened = flap > 4 and not solid
+        ob[n].hide_render = opened
+        ob[n + "_fill"].hide_render = not opened
+        ob[n + "_rim"].hide_render = not opened
     path = os.path.join(tmp, f"{idx:03d}.png")
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
-    return Image.open(path).convert("RGB").crop(CROP)
+    img = Image.open(path).convert("RGB").crop(CROP)
+    img.eyes = eye_mask()
+    return img
 
 
 def walk_pose(t):
@@ -375,7 +403,7 @@ for L in letters:
 WX, WY = (res - TW) // 2, MODEL + (HEIGHT - MODEL) // 2 - TH // 2
 
 
-N_PARTS = 16
+N_PARTS = 18
 K = res / 480
 rng_p = np.random.default_rng(7)
 spawn_w = (
@@ -400,64 +428,94 @@ for li, L in enumerate(letters):
 TARGET = np.stack([tx, ty], axis=1).astype(float)
 LETTER_OF = np.array(tl_idx)
 NP = len(TARGET)
-GRAV = 6.0 * K
-MASK_RAW = render_frame(999, t_end + OPEN, base_loc, 0.0, 0.0, 1.0, 1.0, 100.0)
+GRAV = 2.4 * K
+EDGE_PX = 12.0 * MODEL / (CROP[2] - CROP[0]) + 2 * K
+MASK_RAW = render_frame(999, t_end + OPEN, base_loc, 0.0, 0.0, 1.0, 1.0, 100.0, solid=True)
 mask_canvas = np.zeros((HEIGHT, res), bool)
 sm = np.array(MASK_RAW.resize((MODEL, MODEL), Image.BILINEAR)).sum(axis=2) > 120
 x0 = (res - MODEL) // 2
 mask_canvas[:MODEL, x0 : x0 + MODEL] = sm
 mask_canvas = ndimage.binary_dilation(mask_canvas, iterations=max(2, int(9 * K)))
-GROUND_Y = float(np.nonzero(mask_canvas.any(axis=1))[0].max()) - 12 * K
-SAMPLE = np.arange(0, 60, 0.25)
+LAND_Y = float(np.nonzero(mask_canvas.any(axis=1))[0].max()) - 4 * K
+SAMPLE = np.arange(0, 70, 0.5)
 
 
-def hits_box(path):
+def hits_box(path, strict):
     xs = np.clip(np.round(path[:, 0]).astype(int), 0, res - 1)
     ys = np.clip(np.round(path[:, 1]).astype(int), 0, HEIGHT - 1)
     inside = mask_canvas[ys, xs]
     first_out = np.argmax(~inside) if (~inside).any() else len(inside)
-    off = ((path[:, 0] < 4 * K) | (path[:, 0] > res - 4 * K)).any()
-    return inside[first_out:].any() or off
+    off = ((path[:, 0] < EDGE_PX) | (path[:, 0] > res - EDGE_PX) | (path[:, 1] < -40 * K)).any()
+    return off or (strict and inside[first_out:].any())
 
 
-VEL = np.zeros((NP, 2))
+STEP = 0.5
+NSTEP = 90
+PATHS = np.zeros((NP, NSTEP, 2))
 LAND_T = np.zeros(NP)
 LAND = np.zeros((NP, 2))
+
+
+def simulate(v, gy):
+    x, y = SPAWN
+    vx = v[0]
+    out = [(x, y)]
+    t = 0.0
+    while t < NSTEP * STEP - STEP:
+        t += STEP
+        x += vx * STEP
+        y = SPAWN[1] + v[1] * t + 0.5 * GRAV * t * t
+        if y >= gy:
+            out.append((x, gy))
+            return np.array(out), t
+        out.append((x, y))
+    return np.array(out), t
+
+
+fallbacks = 0
 for k in range(NP):
-    gy = GROUND_Y + rng_p.uniform(-20, 30) * K
-    for _ in range(20000):
-        ang = rng_p.uniform(-math.pi + 0.1, -0.1)
-        spd = rng_p.uniform(16, 40) * K
+    gy = LAND_Y + rng_p.uniform(0, 24) * K
+    for _ in range(6000):
+        ang = -math.pi / 2 + rng_p.uniform(-1.0, 1.0)
+        spd = rng_p.uniform(15, 27) * K
         v = np.array([spd * math.cos(ang), spd * math.sin(ang)])
-        t_land = (-v[1] + math.sqrt(v[1] ** 2 + 2 * GRAV * (gy - SPAWN[1]))) / GRAV
-        ts = SAMPLE[SAMPLE <= t_land]
-        path = SPAWN + v * ts[:, None] + np.stack([0 * ts, 0.5 * GRAV * ts**2], axis=1)
-        end = SPAWN + v * t_land + np.array([0, 0.5 * GRAV * t_land**2])
-        path = np.vstack([path, end])
-        if not hits_box(path) and t_land <= 13:
+        path, t_land = simulate(v, gy)
+        if t_land <= 33 and path[-1][1] >= gy and not hits_box(path, True):
             break
-    VEL[k], LAND_T[k], LAND[k] = v, t_land, end
-D0 = rng_p.uniform(0, 0.8, NP)
+    else:
+        fallbacks += 1
+    PATHS[k, : len(path)] = path
+    PATHS[k, len(path) :] = path[-1]
+    LAND_T[k], LAND[k] = t_land, path[-1]
+print("burst fallbacks", fallbacks)
+D0 = rng_p.uniform(0, 1.5, NP)
 LAND_T = LAND_T + D0
-T1 = LAND_T + 0.5 + LETTER_OF * 0.4 + rng_p.uniform(0, 1, NP)
-DUR = rng_p.uniform(8, 10, NP)
+T1 = LAND_T + 1 + LETTER_OF * 1.0 + rng_p.uniform(0, 2, NP)
+DUR = rng_p.uniform(20, 26, NP)
 SIDE = np.where(TARGET[:, 0] < LAND[:, 0], -1.0, 1.0)
 ORBIT = rng_p.uniform(0.2, 0.6, NP) * 120 * K
 C1 = LAND + np.stack([SIDE * ORBIT, rng_p.uniform(10, 40, NP) * K], axis=1)
 C2 = np.stack([(LAND[:, 0] + TARGET[:, 0]) / 2 - SIDE * ORBIT * 0.5, TARGET[:, 1] - 40 * K], axis=1)
-AMP = rng_p.uniform(2, 4, NP) * K
+AMP = rng_p.uniform(2, 5, NP) * K
 PHASE = rng_p.uniform(0, 6.28, NP)
-PULSES = rng_p.integers(2, 4, NP)
+PULSES = rng_p.integers(3, 6, NP)
 PULSE_DEPTH = rng_p.uniform(0.9, 0.98, NP)
 RADIUS = np.full(NP, 12.0 * MODEL / (CROP[2] - CROP[0]))
 T_DONE = np.array([(T1 + DUR)[LETTER_OF == li].max() for li in range(len(letters))])
-TAU_END = float(T_DONE.max()) + 3
+TAU_END = float(T_DONE.max()) + 4
+TRAIL = rng_p.random(NP) < 0.45
+TAIL = np.arange(0.5, 45.0, 0.5)
+TRAIL_LEN = 2.5
 
 
 def swarm(tau):
     s = tau - D0
     ball = np.clip(s, 0, LAND_T - D0)
-    p_ball = SPAWN + VEL * ball[:, None] + np.stack([0 * ball, 0.5 * GRAV * ball**2], axis=1)
+    fi = np.clip(ball / STEP, 0, NSTEP - 1.001)
+    lo = fi.astype(int)
+    fr = (fi - lo)[:, None]
+    ar = np.arange(NP)
+    p_ball = PATHS[ar, lo] * (1 - fr) + PATHS[ar, lo + 1] * fr
     u = np.clip((tau - T1) / DUR, 0, 1)
     w = 2 * np.pi * PULSES
     su = u + PULSE_DEPTH * np.sin(w * u) / w
@@ -473,7 +531,8 @@ def swarm(tau):
     side = np.stack([-tang[:, 1], tang[:, 0]], axis=1)
     wob = (AMP * np.sin(tau * 1.1 + PHASE) * (1 - su) * (u > 0))[:, None]
     pos = np.where((tau >= T1)[:, None], bez + side * wob, p_ball)
-    q = np.array([smooth(min(1.0, max(0.0, (tau - T_DONE[li]) / 3))) for li in range(len(letters))])
+    pos[:, 0] = np.clip(pos[:, 0], EDGE_PX, res - EDGE_PX)
+    q = np.array([smooth(min(1.0, max(0.0, (tau - T_DONE[li]) / 4))) for li in range(len(letters))])
     rad = RADIUS * (1 - q[LETTER_OF])
     return pos, rad, s >= 0, q
 
@@ -490,6 +549,8 @@ def stable_warp(raw, state, shift):
         moved = np.abs(cur.astype(int) - prev["raw"].astype(int)).max(axis=2) > 24
         moved = ndimage.binary_dilation(moved, iterations=5)
         out = np.where(moved[..., None], new, prev["out"])
+    em = ndimage.binary_dilation(raw.eyes, iterations=3)
+    out = np.where(em[..., None], cur, out)
     prev["raw"], prev["out"] = cur, out
     return Image.fromarray(out.astype(np.uint8))
 
@@ -548,14 +609,49 @@ def compose(raw, state, tau, shift, trail=None):
     canvas.paste(shot, ((res - MODEL) // 2, 0))
     pos, rad, vis, q = swarm(tau)
     if vis.any():
-        layer = Image.new("RGBA", (res * 2, HEIGHT * 2), (0, 0, 0, 0))
+        layer = Image.new("RGBA", (res * 2, HEIGHT * 2), GREEN + (0,))
         draw = ImageDraw.Draw(layer)
+        in_flight = tau <= LAND_T
+        in_walk = tau >= T1
+        past = []
+        for d in TAIL:
+            td = tau - d
+            ok = (td >= D0) & ((in_flight) | (in_walk & (td >= T1)))
+            past.append((swarm(td)[0], ok))
+        green = GREEN + (255,)
+        for k in np.nonzero(TRAIL & vis & (rad > 0.3) & (in_flight | in_walk))[0]:
+            reach = 2 * (2 * TRAIL_LEN - 2) * rad[k]
+            run = [2 * pos[k]]
+            length = 0.0
+            for p, ok in past:
+                if not ok[k]:
+                    break
+                pt = 2 * p[k]
+                seg = float(np.linalg.norm(pt - run[-1]))
+                if length + seg >= reach:
+                    pt = run[-1] + (pt - run[-1]) * ((reach - length) / max(seg, 1e-9))
+                    run.append(pt)
+                    break
+                length += seg
+                run.append(pt)
+            if len(run) > 1:
+                r2 = 2 * rad[k]
+                draw.line([tuple(p) for p in run], fill=green, width=int(2 * r2), joint="curve")
+                for x, y in run:
+                    draw.ellipse((x - r2, y - r2, x + r2, y + r2), fill=green)
         for (x, y), r, v in zip(pos, rad, vis, strict=True):
             if v and r > 0.3:
-                draw.ellipse(
-                    (2 * (x - r), 2 * (y - r), 2 * (x + r), 2 * (y + r)), fill=GREEN + (255,)
-                )
-        canvas.alpha_composite(layer.resize((res, HEIGHT), Image.LANCZOS))
+                draw.ellipse((2 * (x - r), 2 * (y - r), 2 * (x + r), 2 * (y + r)), fill=green)
+        dots = layer.resize((res, HEIGHT), Image.LANCZOS)
+        if ROUGH:
+            s = MODEL / (CROP[2] - CROP[0])
+            dy, dx = (f[:HEIGHT, :res] * s for f in WARPS[state])
+            ys, xs = np.mgrid[0:HEIGHT, 0:res]
+            al = ndimage.map_coordinates(
+                np.array(dots.split()[3]), [ys + dy, xs + dx], order=1, mode="constant"
+            )
+            dots.putalpha(Image.fromarray(al.astype(np.uint8)))
+        canvas.alpha_composite(dots)
     for li, (L, p) in enumerate(zip(letters, q, strict=True)):
         if p <= 0:
             continue
