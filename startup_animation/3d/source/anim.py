@@ -504,7 +504,7 @@ RADIUS = np.full(NP, 12.0 * MODEL / (CROP[2] - CROP[0]))
 T_DONE = np.array([(T1 + DUR)[LETTER_OF == li].max() for li in range(len(letters))])
 TAU_END = float(T_DONE.max()) + 4
 TRAIL = rng_p.random(NP) < 0.45
-TAIL = np.arange(0.5, 45.0, 0.5)
+DOT_TAIL = np.arange(0.5, 45.0, 0.5)
 TRAIL_LEN = 2.5
 
 
@@ -614,7 +614,7 @@ def compose(raw, state, tau, shift, trail=None):
         in_flight = tau <= LAND_T
         in_walk = tau >= T1
         past = []
-        for d in TAIL:
+        for d in DOT_TAIL:
             td = tau - d
             ok = (td >= D0) & ((in_flight) | (in_walk & (td >= T1)))
             past.append((swarm(td)[0], ok))

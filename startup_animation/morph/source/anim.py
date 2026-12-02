@@ -37,14 +37,14 @@ def _heal(full, base):
 """
 
 code = open(startup_anim).read()
-needle = "frames.append(compose(raw, (counter // 2) % STATES, tau, shift))"
+needle = "frames.append(compose(raw, (counter // 2) % STATES, tau, shift, trail))"
 assert needle in code
 code = code.replace("GREEN = (0xA2, 0xEB, 0x44)", "GREEN = RENDER_GREEN")
 code = code.replace(
     needle,
     "_st = (counter // 2) % STATES\n"
-    "    _full = compose(raw, _st, tau, shift)\n"
-    "    frames.append(_heal(_full, compose(raw, _st, -99.0, shift)) if tau > -50 else _full)",
+    "    _full = compose(raw, _st, tau, shift, trail)\n"
+    "    frames.append(_heal(_full, compose(raw, _st, -99.0, shift, trail)) if tau > -50 else _full)",
 )
 code = code.replace("\nframes, durations = [], []", HOOK + "\nframes, durations = [], []", 1)
 g = {
