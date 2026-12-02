@@ -11,19 +11,20 @@ from scipy import ndimage
 from scipy.spatial import ConvexHull
 from skimage import measure
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib
 
-blend, out_gif = sys.argv[1], sys.argv[2]
-res = int(sys.argv[3]) if len(sys.argv) > 3 else 480
-samples = int(sys.argv[4]) if len(sys.argv) > 4 else 24
 HERE = os.path.dirname(os.path.abspath(__file__))
+ARGS = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
+blend, out_gif = ARGS[0], ARGS[1]
+res = int(ARGS[2]) if len(ARGS) > 2 else 480
+samples = int(ARGS[3]) if len(ARGS) > 3 else 24
 WORDMARK = (
-    sys.argv[5]
-    if len(sys.argv) > 5
-    else os.path.join(HERE, "..", "..", "..", "logo", "bbtextpng.png")
+    ARGS[4] if len(ARGS) > 4 else os.path.join(HERE, "..", "..", "..", "logo", "bbtextpng.png")
 )
 ROUGH = os.environ.get("ROUGHEN", "1") == "1"
 GROUND = os.environ.get("GROUND", "0") == "1"
+TAIL = os.environ.get("TAIL", "0") == "1"
 
 FPS = 25
 FRAME_MS = int(1000 / FPS)
@@ -33,7 +34,9 @@ MODEL = int(res * 0.78)
 GREEN = (0xA2, 0xEB, 0x44)
 BEETLE_STROKE = 20.0
 STATES = 3
-WALK, GAIT, DECEL, SCREEN_PX = 37, 6.0, 6.0, 720.0
+WALK, GAIT, DECEL = 52, 6.0, 6.0
+SPHERE_R, START_DEG = 8.0, 75.0
+TRAIL, TAIL_TAPER, TAIL_MIN_AREA, DOT_AREA = 2.0, 22.0, 150, 150
 LIFT, BOB, FOOT_R = 0.16, 0.03, 0.10
 SQUASH_AT, POP_AT, OPEN = 0, 3, 37
 DELAY_MS = 300
@@ -75,12 +78,19 @@ f0 = {n: Vector(ob[n].matrix_world @ foot_local[n]) for n in LEGS}
 ground_z = min(v.z for v in f0.values()) - FOOT_R
 
 cam_inv = cam.matrix_world.to_3x3().inverted()
-back = Vector((0, 1, 0))
-vb = cam_inv @ back
-dist = SCREEN_PX / 100.0 / math.hypot(vb.x, vb.y)
+C = Vector((base_loc.x, base_loc.y, ground_z - SPHERE_R))
+dist = SPHERE_R * D(START_DEG)
 t_end = WALK - 1
 t_cruise = t_end - DECEL
 v0 = dist / (t_cruise + DECEL / 2)
+
+
+def spin(p, arc):
+    return C + Matrix.Rotation(-arc / SPHERE_R, 3, "X") @ (p - C)
+
+
+def normal(arc):
+    return Matrix.Rotation(-arc / SPHERE_R, 3, "X") @ Vector((0, 0, 1))
 
 
 def remaining(t):
@@ -111,10 +121,12 @@ for n in LEGS:
     events[n] = sorted(times)
 
 
+def arc_at(tl):
+    return 0.0 if tl > t_end - GAIT else remaining(tl + GAIT / 4)
+
+
 def plant(n, tl):
-    if tl > t_end - GAIT:
-        return Vector(f0[n])
-    return f0[n] + back * remaining(tl + GAIT / 4)
+    return spin(f0[n], arc_at(tl))
 
 
 def foot_target(n, t):
@@ -128,10 +140,8 @@ def foot_target(n, t):
     if t <= stance_end:
         return plant(n, ev[i])
     s = (t - stance_end) / (ev[i + 1] - stance_end)
-    a, b = plant(n, ev[i]), plant(n, ev[i + 1])
-    p = a.lerp(b, smooth(s))
-    p.z += LIFT * math.sin(math.pi * s)
-    return p
+    arc = arc_at(ev[i]) + (arc_at(ev[i + 1]) - arc_at(ev[i])) * smooth(s)
+    return spin(f0[n], arc) + normal(arc) * (LIFT * math.sin(math.pi * s))
 
 
 def beetle_matrix(loc, pitch, yaw, sxy, sz):
@@ -188,33 +198,24 @@ def open_pose(j):
 
 
 def make_ground():
-    z = ground_z
     mat_fill = lib.flat_material("ground_fill", GROUND_FILL)
     mat_grid = lib.flat_material("ground_grid", GRID_COL)
+    bpy.ops.mesh.primitive_uv_sphere_add(
+        radius=SPHERE_R, location=C, segments=96, ring_count=48
+    )
+    fill = bpy.context.active_object
+    fill.data.materials.append(mat_fill)
+    bpy.ops.mesh.primitive_uv_sphere_add(
+        radius=SPHERE_R + 0.002, location=C, segments=48, ring_count=24
+    )
+    grid = bpy.context.active_object
+    grid.data.materials.append(mat_grid)
+    wire = grid.modifiers.new("wire", "WIREFRAME")
+    wire.thickness = 0.1
 
-    def quad_mesh(name, quads, mat, dz):
-        verts, faces = [], []
-        for q in quads:
-            base = len(verts)
-            verts += [(x, y, z + dz) for x, y in q]
-            faces.append((base, base + 1, base + 2, base + 3))
-        me = bpy.data.meshes.new(name)
-        me.from_pydata(verts, [], faces)
-        o = bpy.data.objects.new(name, me)
-        o.data.materials.append(mat)
-        scene.collection.objects.link(o)
-        return o
 
-    big = 40.0
-    quad_mesh("ground", [[(-big, -big), (big, -big), (big, big), (-big, big)]], mat_fill, 0.0)
-    w, step, span = 0.05, 1.0, 20
-    quads = []
-    for k in range(-span, span + 1):
-        c = k * step
-        quads.append([(c - w, -big), (c + w, -big), (c + w, big), (c - w, big)])
-        quads.append([(-big, c - w), (big, c - w), (big, c + w), (-big, c + w)])
-    quad_mesh("ground_grid", quads, mat_grid, 0.002)
-
+if GROUND:
+    make_ground()
 
 leg_mat = bpy.data.materials["leg_depth_fade"]
 cull = [n for n in leg_mat.node_tree.nodes if n.bl_idname == "ShaderNodeMath"][0]
@@ -271,14 +272,25 @@ def render_frame(idx, t, loc, pitch, yaw, sxy, sz, flap, solid=False):
     return img
 
 
+def walk_pose(t):
+    arc = remaining(t)
+    bob = BOB * speed(t) * math.cos(2 * math.pi * 2 * t / GAIT)
+    loc = spin(base_loc, arc) + normal(arc) * bob
+    return loc, -math.degrees(arc / SPHERE_R)
+
+
+def screen_px(loc):
+    off = cam_inv @ (loc - base_loc)
+    return np.array([off.x * 100, -off.y * 100])
+
+
 def walk_frame(i):
     t = float(i)
-    loc = base_loc + back * remaining(t)
-    bob = BOB * speed(t) * math.cos(2 * math.pi * 2 * t / GAIT)
-    loc = loc + Vector((0, 0, bob))
+    loc, pitch = walk_pose(t)
     off = cam_inv @ (loc - base_loc)
     shift = (round(-off.y * 100), round(off.x * 100))
-    return render_frame(i, t, loc, 0.0, 0.0, 1.0, 1.0, 0.0), shift
+    trail = screen_px(walk_pose(t)[0]) - screen_px(walk_pose(t - 1)[0])
+    return render_frame(i, t, loc, pitch, 0.0, 1.0, 1.0, 0.0), shift, trail
 
 
 def open_frame(j):
@@ -543,8 +555,55 @@ def stable_warp(raw, state, shift):
     return Image.fromarray(out.astype(np.uint8))
 
 
-def compose(raw, state, tau, shift):
+def tail(img, trail):
+    arr = np.array(img)
+    length = float(np.hypot(*trail)) * TRAIL
+    if length < 4:
+        return img
+    lit = arr[..., 1].astype(int) - arr[..., 0] // 2 > 80
+    pad = 40
+    solid = np.pad(lit, pad, mode="edge")
+    solid = ndimage.binary_fill_holes(ndimage.binary_closing(solid, iterations=4))
+    solid = solid[pad:-pad, pad:-pad]
+    depth = ndimage.distance_transform_edt(solid)
+    steps = max(6, int(length / 3))
+    mask = np.zeros(solid.shape, bool)
+    for k in range(1, steps + 1):
+        f = k / steps
+        core = (depth > f * TAIL_TAPER).astype(np.uint8)
+        moved = ndimage.shift(core, (-trail[1] * TRAIL * f, -trail[0] * TRAIL * f), order=0)
+        mask |= moved > 0
+    mask = ndimage.binary_closing(mask | solid, iterations=6)
+    mask = ndimage.binary_fill_holes(np.pad(mask, pad, mode="edge"))[pad:-pad, pad:-pad]
+    mask = ndimage.gaussian_filter(mask.astype(float), 3.0) > 0.5
+    mask &= ~solid
+    lab, n = ndimage.label(mask)
+    if n:
+        sizes = ndimage.sum(mask, lab, range(1, n + 1))
+        mask = np.isin(lab, [i + 1 for i, a in enumerate(sizes) if a >= TAIL_MIN_AREA])
+    arr[mask] = GREEN
+    filled = ndimage.binary_closing(arr[..., 1] > 120, iterations=3)
+    near = ndimage.binary_dilation(mask, iterations=6)
+    arr[filled & near] = GREEN
+    return Image.fromarray(arr)
+
+
+def clean_dots(img):
+    arr = np.array(img)
+    dark = arr.max(axis=2) < 90
+    lab, n = ndimage.label(dark)
+    if n:
+        sizes = ndimage.sum(dark, lab, range(1, n + 1))
+        small = np.isin(lab, [i + 1 for i, a in enumerate(sizes) if a < DOT_AREA])
+        small &= ndimage.binary_dilation(arr[..., 1] > 120, iterations=2)
+        arr[small] = GREEN
+    return Image.fromarray(arr)
+
+
+def compose(raw, state, tau, shift, trail=None):
     shot = stable_warp(raw, state, shift) if ROUGH else raw
+    if TAIL and trail is not None:
+        shot = clean_dots(tail(shot, trail))
     shot = shot.resize((MODEL, MODEL), Image.LANCZOS)
     canvas = Image.new("RGBA", (res, HEIGHT), (0, 0, 0, 255))
     canvas.paste(shot, ((res - MODEL) // 2, 0))
@@ -609,16 +668,16 @@ frames, durations = [], []
 counter = 0
 
 
-def add(raw, ms, tau=-99.0, shift=(0, 0)):
+def add(raw, ms, tau=-99.0, shift=(0, 0), trail=None):
     global counter
-    frames.append(compose(raw, (counter // 2) % STATES, tau, shift))
+    frames.append(compose(raw, (counter // 2) % STATES, tau, shift, trail))
     durations.append(ms)
     counter += 1
 
 
 for i in range(WALK):
-    raw, shift = walk_frame(i)
-    add(raw, IDLE_MS if i == WALK - 1 else FRAME_MS, shift=shift)
+    raw, shift, trail = walk_frame(i)
+    add(raw, IDLE_MS if i == WALK - 1 else FRAME_MS, shift=shift, trail=trail)
 for j in range(OPEN):
     raw = open_frame(j)
     add(raw, FRAME_MS, tau=j - POP_AT)
