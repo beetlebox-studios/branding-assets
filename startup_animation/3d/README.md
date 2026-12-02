@@ -16,4 +16,6 @@ Animation: swing `flap_left_pivot` and `flap_right_pivot` open, shake `beetle` b
 
 Rebuild: `pip install bpy trimesh shapely manifold3d svgpathtools scipy numpy`, then `python3 source/fit.py`, `python3 source/build.py logo.svg out`, `python3 source/render.py out/beetlebox.blend out '{"matched":{}}' 960 96`.
 
+Export: [../exports/3d.gif](../exports/3d.gif)
+
 Version: 0.9.0
