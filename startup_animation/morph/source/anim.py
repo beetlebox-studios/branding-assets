@@ -7,9 +7,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
-blend, out_gif, res_arg, samples_arg, wordmark, logo_path, font_path, gamecube_anim = sys.argv[1:9]
+blend, out_gif, res_arg, samples_arg, wordmark, logo_path, font_path, startup_anim = sys.argv[1:9]
 ROUGH = os.environ.get("ROUGHEN", "1") == "1"
-src_dir = os.path.dirname(os.path.abspath(gamecube_anim))
+src_dir = os.path.dirname(os.path.abspath(startup_anim))
 sys.path.insert(0, src_dir)
 sys.argv = [
     "anim.py",
@@ -36,7 +36,7 @@ def _heal(full, base):
     return Image.fromarray(a)
 """
 
-code = open(gamecube_anim).read()
+code = open(startup_anim).read()
 needle = "frames.append(compose(raw, (counter // 2) % STATES, tau, shift))"
 assert needle in code
 code = code.replace("GREEN = (0xA2, 0xEB, 0x44)", "GREEN = RENDER_GREEN")
@@ -48,11 +48,11 @@ code = code.replace(
 )
 code = code.replace("\nframes, durations = [], []", HOOK + "\nframes, durations = [], []", 1)
 g = {
-    "__name__": "gamecube_anim",
-    "__file__": os.path.abspath(gamecube_anim),
+    "__name__": "startup_anim",
+    "__file__": os.path.abspath(startup_anim),
     "RENDER_GREEN": RENDER_GREEN,
 }
-exec(compile(code, gamecube_anim, "exec"), g)
+exec(compile(code, startup_anim, "exec"), g)
 
 mathutils = importlib.import_module("mathutils")
 Matrix, Quaternion, Vector = mathutils.Matrix, mathutils.Quaternion, mathutils.Vector
