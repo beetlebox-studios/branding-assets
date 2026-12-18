@@ -15,7 +15,7 @@ status: draft
 <!-- response:start -->
 We are requesting $50,000 in one allocation. Everything below finishes a focused, curated KATAMI rather than widening it.
 
-**Development, $18,000 (36%).** Rendering and mobile performance engineering $7,500; editor tooling, validation and world-map completion $6,000; level design and curation pass $4,500. This is where our strengths are, so it is the largest share.
+**Development, $18,000 (36%).** Rendering and performance engineering $7,500; editor tooling, validation and world-map completion $6,000; level design and curation pass $4,500. This is where our strengths are, so it is the largest share.
 
 **Art, $9,000 (18%).** 3D environments $4,500; key art and Steam capsule $2,500; animation and VFX polish $1,500; concept art $500.
 
@@ -23,9 +23,9 @@ We are requesting $50,000 in one allocation. Everything below finishes a focused
 
 **Marketing, $9,500 (19%).** Launch trailer $3,500; short-form social freelancer $3,000; paid creators $2,000; online showcases $1,000.
 
-**Tools and testing, $3,500 (7%).** [Named tools and licenses] $2,000; low-end Android and iOS test devices and QA $1,500.
+**Tools and testing, $3,500 (7%).** [Named tools and licenses] $2,000; low-end PC test hardware and QA $1,500.
 
 **Contingency, $2,500 (5%).** [What it covers.]
 
-The funds take KATAMI from a working build to a shipped game: a save system, mobile performance, a final curated level set, finished environments, an original score and a launch.
+The funds take KATAMI from a working build to a shipped game: a save system, rendering performance, a final curated level set, finished environments, an original score and a launch.
 <!-- response:end -->

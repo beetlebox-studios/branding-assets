@@ -15,5 +15,5 @@ status: draft
 <!-- response:start -->
 [Unlisted YouTube link]
 
-About 80 seconds, no voice-over, English on-screen text: the fold, cut and unfold loop; puzzle variety; the lighting and the brush-stroke solve reveal; the level editor with one-click Play Level; the world map. Shot list in deck/outline.md.
+About 80 seconds, no voice-over, English on-screen text. Our separate gameplay trailer already covers the puzzles, so this video spends most of its time on what that trailer leaves out: the custom editors and tools, the lighting internals and the validation that keeps broken levels from saving. Shot list in deck/outline.md.
 <!-- response:end -->
