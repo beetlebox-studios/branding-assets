@@ -24,9 +24,9 @@ Each level shows your sheet and the shape it must become. Every fold stacks a la
 
 ## 2. Share a link to a recent trailer, b-roll, or gameplay footage that captures the essence of your game, how it plays, and what makes it unique.
 
-[Unlisted YouTube link]
+Gameplay trailer: [link to the gameplay trailer]
 
-About 80 seconds, no voice-over, English on-screen text. Our separate gameplay trailer already covers the puzzles, so this video spends most of its time on what that trailer leaves out: the custom editors and tools, our art team's process, the lighting work and the monthly playtests. Shot list in deck/outline.md.
+Behind the tools: [unlisted YouTube link], about 80 seconds, no voice-over, English on-screen text. The gameplay trailer shows how KATAMI plays. The second video shows what it is made with: the custom editors, our art team's process, the lighting work and the monthly playtests. Shot list in deck/outline.md.
 
 ## 3. Please share a pitch deck or game design document that includes a roadmap.
 
@@ -96,7 +96,7 @@ We are requesting $50,000 in one allocation. Everything below finishes a focused
 
 **Contingency, $2,500 (5%).** [What it covers.]
 
-The funds take KATAMI from a working build to a shipped game: a save system, rendering performance, a final curated level set, finished environments, an original score and a launch.
+The funds take KATAMI from a working build to a shipped game: Steam integration, rendering performance, a final curated level set, finished environments, an original score and a launch.
 
 ## 11. Which version of Unity are you using?
 

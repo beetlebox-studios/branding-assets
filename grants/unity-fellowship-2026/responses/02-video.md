@@ -13,7 +13,7 @@ status: draft
 <!-- prompt:end -->
 
 <!-- response:start -->
-[Unlisted YouTube link]
+Gameplay trailer: [link to the gameplay trailer]
 
-About 80 seconds, no voice-over, English on-screen text. Our separate gameplay trailer already covers the puzzles, so this video spends most of its time on what that trailer leaves out: the custom editors and tools, our art team's process, the lighting work and the monthly playtests. Shot list in deck/outline.md.
+Behind the tools: [unlisted YouTube link], about 80 seconds, no voice-over, English on-screen text. The gameplay trailer shows how KATAMI plays. The second video shows what it is made with: the custom editors, our art team's process, the lighting work and the monthly playtests. Shot list in deck/outline.md.
 <!-- response:end -->

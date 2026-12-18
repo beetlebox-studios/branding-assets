@@ -27,5 +27,5 @@ We are requesting $50,000 in one allocation. Everything below finishes a focused
 
 **Contingency, $2,500 (5%).** [What it covers.]
 
-The funds take KATAMI from a working build to a shipped game: a save system, rendering performance, a final curated level set, finished environments, an original score and a launch.
+The funds take KATAMI from a working build to a shipped game: Steam integration, rendering performance, a final curated level set, finished environments, an original score and a launch.
 <!-- response:end -->
