@@ -1,0 +1,25 @@
+Every puzzle starts with a plain square of paper and a crayon sketch. Fold it, cut it, unfold it, and lay your shape on the drawing.
+
+[img]BANNER: katami_banner_fold.png[/img]
+[img]GIF: katami_fold.gif[/img]
+Grab any edge or corner and the paper follows your hand. Every fold stacks the layers.
+
+[img]BANNER: katami_banner_cut.png[/img]
+[img]GIF: katami_fold_cut.gif[/img]
+One snip goes through every layer at once. Unfold and see what your cut really made.
+
+[img]BANNER: katami_banner_solve.png[/img]
+[img]GIF: katami_tutorial_house.gif[/img]
+Lay your shape on the sketch. When it fits, the crayon drawing finishes itself: a house gets its windows, a rocket gets its stars.
+
+[img]BANNER: katami_banner_discover.png[/img]
+[img]SCREENSHOT: katami_04_solved_desk.png[/img]
+[list]
+[*]Fold, cut and unfold paper shapes with your hands, not menus
+[*]Every solved sketch turns into a little doodle
+[*]A hands-on tutorial where a ghost finger shows each move
+[*]Undo any step, as often as you like
+[*]A sunlit desk with drifting leaf shadows
+[/list]
+
+Katami is made by Beetlebox. [One or two lines about the team, in your words.]
