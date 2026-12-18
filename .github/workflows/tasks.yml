@@ -1,0 +1,25 @@
+name: Tasks
+
+on:
+  push:
+    paths: ['tasks.json']
+  pull_request:
+    paths: ['tasks.json']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check tasks.json
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/beetlebox-studios/.github/main/scripts/tasks-sync.mjs -o "$RUNNER_TEMP/tasks-sync.mjs"
+          node "$RUNNER_TEMP/tasks-sync.mjs" --check tasks.json
