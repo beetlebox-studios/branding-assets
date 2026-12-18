@@ -13,7 +13,7 @@ status: draft
 <!-- prompt:end -->
 
 <!-- response:start -->
-[itch.io link to the WebGL build, restricted page]
+https://tacocat122.itch.io/katami
 
-Password: [password]. No Steam keys: the web build is the current playable version.
+Password: 1234. No Steam keys: the web build is the current playable version.
 <!-- response:end -->

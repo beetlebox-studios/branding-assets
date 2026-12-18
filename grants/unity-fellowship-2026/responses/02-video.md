@@ -15,5 +15,5 @@ status: draft
 <!-- response:start -->
 [Unlisted YouTube link]
 
-About 80 seconds, no voice-over, English on-screen text. Our separate gameplay trailer already covers the puzzles, so this video spends most of its time on what that trailer leaves out: the custom editors and tools, the lighting internals and the validation that keeps broken levels from saving. Shot list in deck/outline.md.
+About 80 seconds, no voice-over, English on-screen text. Our separate gameplay trailer already covers the puzzles, so this video spends most of its time on what that trailer leaves out: the custom editors and tools, our art team's process, the lighting work and the monthly playtests. Shot list in deck/outline.md.
 <!-- response:end -->

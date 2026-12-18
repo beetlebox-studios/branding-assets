@@ -12,7 +12,7 @@
 | Lighting before and after | Shows the look | To record | Debug view cycle, Ctrl+Shift+L |
 | Budget graphic | Story section | Generated | `grants/unity-fellowship-2026/budget/budget-breakdown.png` |
 | Team photo and intro | Trust | Team supplies | `profiles/` has avatars; confirm permission |
-| Playable link | Lets backers try it | Needs the itch.io page | Same WebGL build as the application |
+| Playable link | Lets backers try it | Needs the itch.io page | Same WebGL build as the application (itch link in facts.json) |
 | Rights check | Everything above | Open | Art and audio are original to the team. Open: the Triangle.NET license for a paid release (PaperGame PR 123) |
 | Real gameplay footage | Kickstarter rule on showing the actual project | Needed | Captures of the running game only, no mockups or renderings |
 | Reward tier list | Kickstarter requires rewards | Team decides | See `story-draft.md` |

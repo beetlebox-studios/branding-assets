@@ -13,5 +13,5 @@ status: draft
 <!-- prompt:end -->
 
 <!-- response:start -->
-WebGL build on Unity 6.3, hosted on itch.io. Password: [password]. Controls: mouse or touch; drag the paper to fold, then cut. Progress is not saved between sessions in this build, so a reload starts at the first level. To see variety quickly: [how reviewers jump to levels]. Known issues: [two or three, honestly]. A Windows build for Steam and the mobile versions are not part of this submission.
+WebGL build on Unity 6.3, hosted on itch.io: https://tacocat122.itch.io/katami. Password: 1234. Controls: mouse or touch; drag the paper to fold, then cut. To see variety quickly: [how reviewers jump to levels]. Known issues: [two or three, honestly]. A Windows build for Steam is not part of this submission. Steam page: https://store.steampowered.com/app/3828230/KATAMI_A_Paper_Story/
 <!-- response:end -->

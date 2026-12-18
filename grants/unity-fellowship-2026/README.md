@@ -2,7 +2,7 @@
 
 Submissions close 5:00 PM ET on December 18, 2026, through the portal linked from unity.com/fellowship. One application per project.
 
-This repository is public. Keep drafts factual and free of personal contact details, credentials and internal discussion.
+This repository is public. Keep drafts factual and free of personal contact details and internal discussion. The build password in 05 and 09 is a temporary one and must be changed after review.
 
 ## How the files work
 
@@ -32,4 +32,4 @@ A small, curated, design-first puzzle game, finished by a team with unusually de
 
 ## Open items
 
-Placeholders in `[brackets]` need facts only the team has: playtester quote, final curated level count, hours of play, platforms, price, release month, comparable games, team details, build and video links, password, named tools, contingency use.
+Placeholders in `[brackets]` need facts only the team has: release month, roadmap dates, reviewer level-jump note, known issues, named tools, contingency use. Shared facts (counts, price, hours, platforms, links) live in `facts.json`.

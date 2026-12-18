@@ -1,15 +1,16 @@
 # Comparable games
 
-Checked December 2026. Prices and review counts move, so recheck before the deck is final.
+Checked December 18, 2026. Review numbers are Steam's own; sales numbers are third-party estimates and the sources disagree. Recheck before the deck is final.
 
-| Game | Developer | Engine | Released | Price | What it shows |
-| --- | --- | --- | --- | --- | --- |
-| Bento Blocks | Sometimes Limited | Not confirmed; the sources found do not say | January 29, 2026 | $14.99 on Steam | A small cutting and packing puzzle game with 180+ puzzles and Very Positive Steam reviews (408 at last check) |
-| Venba | Visai Games | Unity | July 31, 2023 | $14.99 on Xbox | A small team's handmade 2D game with a cooking puzzle loop, Very Positive on Steam (2,385 reviews at last check), a BAFTA and Game Developers Choice debut award |
-| Taiji | Matthew VanDevander | Unity, listed with Blender, Photoshop and others on its itch page | 2022 | Not checked | A Windows puzzle game built on one consistent tile-grid interface |
+| Game | Engine | Price | Steam reviews | Estimated Steam sales |
+| --- | --- | --- | --- | --- |
+| Bento Blocks (Sometimes Limited, Jan 29, 2026) | Not confirmed | $14.99 | 487, 97% positive (Very Positive) | about 8.2K copies (Raijin) |
+| Venba (Visai Games, Jul 31, 2023) | Unity | $14.99 | 1,922 English reviews, 95% positive (Steam page); Raijin counts 3,755 across languages | about 49.3K Steam copies (Raijin), also on other platforms |
+| Taiji (Matthew VanDevander, Sep 9, 2022) | Unity (SteamDB) | $24.99 | about 1,455, 91% positive | 21.6K copies sold (Raijin) against 50K to 100K owners (SteamSpy, includes free copies) |
 
 ## Notes
 
-- Two of the three are Unity games. Say so in the deck. Do not claim the engine for Bento Blocks until it is confirmed.
-- All three sell for more than the $5 range planned for KATAMI. Bento Blocks has 180+ puzzles against a KATAMI plan of 100+. Be ready to explain the price.
-- Bento Blocks cuts food to fit a box. KATAMI cuts folded paper into a goal shape, so the closest match on mechanic and mood is Bento Blocks.
+- Two of the three are Unity games. Do not claim the engine for Bento Blocks until it is confirmed.
+- No source gives an official unit count for any of them. Call the numbers estimates wherever they are used.
+- All three cost more than the planned $10. Bento Blocks has 180+ puzzles against a plan of 100+, so be ready to explain the price.
+- Bento Blocks is the closest match on mechanic: it cuts to fit a shape, KATAMI cuts folded paper into a goal.
