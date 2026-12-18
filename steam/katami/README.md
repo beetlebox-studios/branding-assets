@@ -21,17 +21,22 @@ On Steam now: only the page background below. The capsules and library art in th
 
 ### Graphical Assets tab → Screenshots
 
-Upload all seven from `screenshots/` (1920×1080, the game's normal camera, no zoom, no cursor). Each one is a different puzzle:
+Upload all twelve from `screenshots/` (1920×1080, the game's normal camera, no zoom, captured 2026-12-18 from `main` after the 3D level map merged). The game's own cursor is left in where it shows what the player is doing.
 
-1. `katami_01_butterfly_fold.png`: Butterfly, a corner mid-fold
-2. `katami_02_rocket_cut_line.png`: Slash, lining up the cut through the folded paper
-3. `katami_03_house_solved.png`: Tutorial, the finished crayon house
-4. `katami_04_tangram_boat.png`: tangram boat, two of three cut pieces placed
-5. `katami_05_negative_window.png`: negative puzzle Window, the hole-maker piece over the paper
-6. `katami_06_crown_fold.png`: Crown, a fold in progress
-7. `katami_07_petal_menu.png`: the flower menu, opened over Heart
+1. `katami_01_rocket_fold.png`: Slash, a corner mid-fold
+2. `katami_02_heart_cut_line.png`: Heart, lining up the cut through three folds
+3. `katami_03_heart_solved.png`: Heart, the finished crayon drawing
+4. `katami_04_level_map.png`: the level map, the first room with every level done
+5. `katami_05_rocket_pieces.png`: Slash, carrying the cut piece to the sketch
+6. `katami_06_crown_solved.png`: Crown, the finished drawing
+7. `katami_07_tangram_boat.png`: tangram boat, the last cut piece going in
+8. `katami_08_map_box_spin.png`: the map's box on the desk, turning to the next room
+9. `katami_09_map_locked_room.png`: a locked room under its flower shadows
+10. `katami_10_flower_menu.png`: the flower menu, opened mid-level
+11. `katami_11_rocket_solved.png`: Slash, the finished rocket
+12. `katami_12_map_two_folds.png`: the second room of the map, every level done
 
-Mark each one "suitable for all ages" and set its category to Gameplay, then click Save Changes.
+Mark each one "suitable for all ages", then click Save Changes.
 
 `screenshots/source/` holds 4K masters (3840×2160) for the trailer, press kit and pitch deck. They don't go on Steam.
 
@@ -54,13 +59,17 @@ Mark each one "suitable for all ages" and set its category to Gameplay, then cli
 | File | Goes under |
 |---|---|
 | `banners/katami_banner_fold.png` + `video/katami_fold.mp4` | FOLD |
-| `banners/katami_banner_cut.png` + `video/katami_fold_cut.mp4` (uploaded as `katami_cut_loop`) | CUT |
-| `banners/katami_banner_solve.png` + `video/katami_tutorial_house.mp4` | SOLVE |
-| `banners/katami_banner_collect.png` (uploaded as `katami_title_collect`) + `video/katami_collect.mp4` (uploaded as `katami_collect_loop`) | COLLECT, followed by the team's feature list |
+| `banners/katami_banner_cut.png` + `video/katami_cut.mp4` | CUT |
+| `banners/katami_banner_solve.png` + `video/katami_solve.mp4` | SOLVE |
+| `banners/katami_banner_collect.png` + `video/katami_collect.mp4` | COLLECT, followed by the team's feature list |
 
-Banners are 1232×264 (2× a 616 px design); Steam shows them at its 780 px description width. Steam accepts MP4/WebM up to 12 s in the description, so the live page uses the MP4 loops, which are sharper and smaller than the GIFs. The GIFs are kept for places that only take GIFs. `katami_collect` (10 s) shows the cut piece laid on the sketch and the rocket drawing itself.
+Banners are 1232×264 (2× a 616 px design); Steam shows them at its 780 px description width. Steam accepts MP4/WebM up to 12 s in the description, so the page uses the MP4 loops (1280×720, 30 fps, 9 to 12 s each). The GIFs are kept for places that only take GIFs. On Steam the loops are uploaded as `katami_fold_v3`, `katami_cut_v3`, `katami_solve_v3` and `katami_collect_v3` (2026-12-18, saved, not published). Encode loops as limited-range `yuv420p`: a first upload (`_v2`) built from JPEG frames came out full-range (`yuvj420p`) and Steam's converted copies would not play. The `_v2` assets and the older `katami_fold`, `katami_cut_loop`, `katami_tutorial_house` and `katami_collect_loop` are still in the store's asset list, unused.
 
-What is set up in Steamworks (saved but not published, 2026-12-13): the 7 screenshots above (the team's older ones were removed), these banners and loops woven into the team's existing About text, and the page background. The team's capsules, short description and library art were kept.
+- `katami_fold`: Heart, three folds in a row
+- `katami_cut`: Crown, the cut, the unfold and the piece placed
+- `katami_solve`: Slash, the piece placed and the rocket drawing itself
+- `katami_collect`: the finished rocket goes up on the map wall and the next room opens (1.5× speed)
+- `katami_map`: a tour of the map rooms, props reacting to clicks (1.5× speed). Spare, not on the page.
 
 ### Tags (suggested, most important first)
 
@@ -68,7 +77,8 @@ Puzzle, Cozy, Relaxing, Hand-drawn, Cute, Logic, Family Friendly, Singleplayer.
 
 ## Not on Steam
 
-- `video/`: MP4 and WebM versions of every GIF loop, plus `katami_tutorial_full_1080p.mp4` (the whole tutorial, 23 s). Use them for the trailer edit, social posts and the press kit.
+- `video/katami_gameplay_1080p.mp4`: 84 s of silent gameplay at 1080p60 (map, a level start to finish, the unlock, Heart, the tangram boat, the map tour). Raw material for the trailer edit, social posts and the press kit.
+- `video/*.webm`: WebM copies of every loop.
 
 ## Palette and fonts
 
@@ -90,7 +100,5 @@ Fonts (all free on Google Fonts): **Lilita One** for banner words, **Patrick Han
 
 ## Still to make
 
-- A rocket-solve GIF.
-- Map screenshots and a map GIF once the 3D level map is merged.
 - A trailer (Steam shows it before the screenshots).
 - The capsules are built from screenshots and the logo. Proper key art would make them stronger.
