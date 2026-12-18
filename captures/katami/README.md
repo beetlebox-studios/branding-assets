@@ -1,0 +1,1 @@
+Drop KATAMI gifs and screenshots here (gif, png, jpg, webp). The PaperGame README picks up everything in this folder, plus `katami*` files in `preview_gifs/` and `screenshots/`, the next time its badges workflow runs.

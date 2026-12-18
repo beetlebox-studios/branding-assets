@@ -7,7 +7,7 @@ GRANT = HERE.parent.parent / "grants" / "unity-fellowship-2026"
 CUT_ORDER = [
     "Paid creators",
     "Short-form social freelancer",
-    "Online showcases",
+    "Events and promo",
     "Launch trailer",
 ]
 AREAS = [

@@ -8,7 +8,7 @@ Ten slides. Numbers come from the Unity project as of December 2026; update them
 4. **The toolchain.** Level editor with Play Level, World Editor, Sound Editor, settings window, toolbar buttons. Validation blocks saving broken puzzles.
 5. **Where we are.** 75+ puzzles across 8 worlds today against a plan of 100+ across 12 worlds. WebGL build playable, custom URP feature with 11 shaders. Show current and plan as separate numbers.
 6. **Roadmap.** The table in roadmap.md as a timeline with the release month marked.
-7. **Audience and comps.** Bento Blocks, Venba and Taiji. Price $10, 10+ hours, PC and Steam first, mobile and tablet after launch. [Wishlist or playtest number.]
+7. **Audience and comps.** Bento Blocks, Venba and Taiji. Price $15, 10+ hours, PC and Steam first, mobile and tablet after launch. Estimated Steam copies: Bento Blocks 8.2K+, Venba 49.3K+, Taiji 21.6K+ (Raijin estimates).
 8. **Team.** No names. Art director who is a painter; a 3D artist with a childhood in Japan and a personal tie to paper craft; a shader and graphics specialist; a programmer from financial technology. Nine in the studio, dozens as a group. Many jams and small projects every year. Monthly local playtests, with hands-only photos.
 9. **Budget.** budget/budget-breakdown.png, one line per slice on what it buys.
 10. **What we want from Unity.** The four asks from responses/04-unity-support.md.
@@ -28,7 +28,7 @@ The separate gameplay trailer covers the puzzles. This video shows what that tra
 | 0:56 to 1:02 | Gizmos and Handles showing paper geometry and solution checks | Editor |
 | 1:02 to 1:10 | Monthly playtests: hands-only photos of people working a puzzle, text "Monthly local playtests" | Stills |
 | 1:10 to 1:18 | Solve moment: brush stroke paints the drawing in | GameScene |
-| End card | Title, PC and Steam first, $10, [release month] 2028, Made with Unity | |
+| End card | Title, PC and Steam first, $15, [release month], Made with Unity | |
 
 Playtest photos: crop to hands and paper only, no faces, badges, name tags or screens showing names. Get each person's okay first.
 

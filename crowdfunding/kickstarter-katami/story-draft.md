@@ -16,7 +16,7 @@ KATAMI is a handcrafted puzzle game about folding and cutting paper, and it is p
 
 **What KATAMI is.** Each level gives you a sheet of paper and a shape to make. Every fold stacks another layer, and one cut slices through all of them. Unfold, and the pieces that fall out have to match the goal. One playtester thought about a single puzzle all day, then tried it with real paper.
 
-**Where we are.** 75+ hand-built puzzles across 8 worlds are playable now. Launch plan: 100+ puzzles across 12 worlds, 10+ hours of play, $10. PC through Steam first, mobile and tablet after launch. Steam page: https://store.steampowered.com/app/3828230/KATAMI_A_Paper_Story/
+**Where we are.** 75+ hand-built puzzles across 8 worlds are playable now. Launch plan: 100+ puzzles across 12 worlds, 10+ hours of play, $15. PC through Steam first, mobile and tablet after launch. Steam page: https://store.steampowered.com/app/3828230/KATAMI_A_Paper_Story/
 
 **What $50,000 does.**
 
@@ -25,7 +25,7 @@ KATAMI is a handcrafted puzzle game about folding and cutting paper, and it is p
 | Development | $18,000 | Rendering and performance engineering $7,500, Editor tooling, validation and world-map completion $6,000, Level design and curation pass $4,500 |
 | Art | $9,000 | 3D environments $4,500, Key art and Steam capsule $2,500, Animation and VFX polish $1,500, Concept art $500 |
 | Audio | $7,500 | Soundtrack $5,500, Sound effects and ambience $2,000 |
-| Marketing | $5,000 | Launch trailer $3,500, Short-form social freelancer $500, Online showcases $1,000 |
+| Marketing | $5,000 | Launch trailer $3,500, Events and promo $1,500 |
 | Tools and testing | $3,500 | Named tools and licenses $2,000, Test hardware and QA $1,500 |
 | Fees | $4,500 | Kickstarter fee $2,500, Payment processing $2,000 |
 | Contingency | $2,500 | Reserve $2,500 |

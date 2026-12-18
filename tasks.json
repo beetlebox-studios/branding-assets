@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/beetlebox-studios/.github/main/tasks.schema.json",
+  "game": "Katami",
+  "tasks": [
+    { "id": "unity-gameplay-trailer-link", "title": "Add the gameplay trailer link to the Unity Fellowship answers", "type": "other", "notes": "Question 2 leads with the gameplay trailer." },
+    { "id": "unity-tools-video", "title": "Record and upload the tools and art video for the Unity Fellowship", "type": "other", "notes": "Shot list in grants/unity-fellowship-2026/deck/outline.md." },
+    { "id": "unity-pitch-deck", "title": "Build the Unity Fellowship pitch deck PDF", "type": "writing", "notes": "Source text in grants/unity-fellowship-2026/deck/." },
+    { "id": "playtest-photos-hands", "title": "Crop playtest photos to hands only and get each person's okay", "type": "art" },
+    { "id": "katami-release-date", "title": "Pick the planned release month and set it in the Steam display, roadmap and Fellowship answers", "type": "other" },
+    { "id": "itch-password-change", "title": "Change the itch.io build password after the Unity Fellowship review", "type": "other", "owner": "Elan", "notes": "The temporary password is in a public repo." },
+    { "id": "katami-gifs-captures", "title": "Add KATAMI gifs and screenshots to captures/katami in branding-assets", "type": "art", "owner": "Ryan", "notes": "The PaperGame README pulls them in automatically." },
+    { "id": "katami-steam-windows-build", "title": "Windows build with Steamworks and Steam Cloud", "type": "feature" },
+    { "id": "katami-remove-triangle-net", "title": "Replace Triangle.NET before release", "type": "feature" },
+    { "id": "finji-intro", "title": "Reach out to Finji about publishing KATAMI", "type": "other" }
+  ]
+}
